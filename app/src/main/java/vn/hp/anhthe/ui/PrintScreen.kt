@@ -46,14 +46,14 @@ import java.util.Locale
 
 @Composable
 fun PrintScreen(vm: MainVm) {
-    BackTo(vm, Screen.Editor)
+    androidx.activity.compose.BackHandler { vm.go(vm.printFrom) }
     val o = vm.sheet
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Xếp ảnh lên giấy in") },
                 navigationIcon = {
-                    IconButton(onClick = { vm.go(Screen.Editor) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") }
+                    IconButton(onClick = { vm.go(vm.printFrom) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") }
                 }
             )
         }
@@ -72,6 +72,7 @@ fun PrintScreen(vm: MainVm) {
                 }
             }
             Column(Modifier.padding(16.dp)) {
+                Text(vm.printSpecLabel, style = MaterialTheme.typography.titleSmall)
                 Text(vm.sheetInfo, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                 SectionTitle("Khổ giấy")
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -79,12 +80,21 @@ fun PrintScreen(vm: MainVm) {
                         FilterChip(selected = o.paper == p, onClick = { vm.updateSheet { it.copy(paper = p) } }, label = { Text(p.name) })
                     }
                 }
-                LabeledSlider(
-                    "Số ảnh", o.copies.toFloat(), 0f..60f,
-                    { if (it < 1f) "Kín tờ" else "${it.toInt()} ảnh" }
-                ) { v -> vm.updateSheet { it.copy(copies = v.toInt()) } }
-                LabeledSlider("Khoảng cách giữa ảnh", o.gapMm, 0f..6f, { mm(it) }) { v -> vm.updateSheet { it.copy(gapMm = v) } }
-                LabeledSlider("Lề giấy", o.marginMm, 0f..12f, { mm(it) }) { v -> vm.updateSheet { it.copy(marginMm = v) } }
+                Stepper(
+                    "Số ảnh", if (o.copies <= 0) "Kín tờ" else "${o.copies}",
+                    onMinus = { vm.updateSheet { it.copy(copies = (it.copies - 1).coerceAtLeast(0)) } },
+                    onPlus = { vm.updateSheet { it.copy(copies = (it.copies + 1).coerceAtMost(99)) } }
+                )
+                Stepper(
+                    "Khoảng cách", mm(o.gapMm),
+                    onMinus = { vm.updateSheet { it.copy(gapMm = (it.gapMm - 0.5f).coerceAtLeast(0f)) } },
+                    onPlus = { vm.updateSheet { it.copy(gapMm = (it.gapMm + 0.5f).coerceAtMost(10f)) } }
+                )
+                Stepper(
+                    "Lề giấy", mm(o.marginMm),
+                    onMinus = { vm.updateSheet { it.copy(marginMm = (it.marginMm - 1f).coerceAtLeast(0f)) } },
+                    onPlus = { vm.updateSheet { it.copy(marginMm = (it.marginMm + 1f).coerceAtMost(20f)) } }
+                )
                 SwitchRow("Đường cắt", o.cutLines, "Viền xám mảnh quanh mỗi ảnh để dễ cắt") { v -> vm.updateSheet { it.copy(cutLines = v) } }
                 SwitchRow("Xoay ngang ảnh", o.rotate, "Thử bật nếu xếp được nhiều ảnh hơn") { v -> vm.updateSheet { it.copy(rotate = v) } }
                 Spacer(Modifier.height(8.dp))

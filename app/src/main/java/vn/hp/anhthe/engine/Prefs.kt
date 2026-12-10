@@ -50,6 +50,23 @@ class Prefs(ctx: Context) {
     fun setShirtAdjust(id: String, v: FloatArray) =
         sp.edit().putString("shirt_$id", v.joinToString(",")).apply()
 
+    /** Các cỡ ảnh dùng gần đây (mới nhất trước) */
+    var recentSpecs: List<String>
+        get() = (sp.getString("recentSpecs", "") ?: "").split(",").filter { it.isNotBlank() }
+        set(v) = sp.edit().putString("recentSpecs", v.take(8).joinToString(",")).apply()
+
+    var autoCapture: Boolean
+        get() = sp.getBoolean("autoCapture", false)
+        set(v) = sp.edit().putBoolean("autoCapture", v).apply()
+
+    var backCamera: Boolean
+        get() = sp.getBoolean("backCamera", false)
+        set(v) = sp.edit().putBoolean("backCamera", v).apply()
+
+    var guideShown: Boolean
+        get() = sp.getBoolean("guideShown", false)
+        set(v) = sp.edit().putBoolean("guideShown", v).apply()
+
     companion object {
         const val DEFAULT_MODEL = "gemini-2.5-flash-image"
     }

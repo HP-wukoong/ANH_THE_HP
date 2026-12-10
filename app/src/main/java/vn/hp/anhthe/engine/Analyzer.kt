@@ -57,7 +57,7 @@ object Analyzer {
         val facesJob = async { runCatching { faceDetector.process(img).await() }.getOrNull() }
         val maskJob = async { runCatching { mask(bmp, img) }.getOrNull() }
         val faces = facesJob.await()
-        val mask = maskJob.await()
+        val mask = maskJob.await()?.let { m -> runCatching { MaskTools.refine(bmp, m) }.getOrDefault(m) }
         val w = bmp.width
         val h = bmp.height
         val f = faces?.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }

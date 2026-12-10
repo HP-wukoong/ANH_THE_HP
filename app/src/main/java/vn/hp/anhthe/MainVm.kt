@@ -2,6 +2,10 @@ package vn.hp.anhthe
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RectF
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -20,6 +24,7 @@ import vn.hp.anhthe.engine.Analyzer
 import vn.hp.anhthe.engine.EditParams
 import vn.hp.anhthe.engine.Gemini
 import vn.hp.anhthe.engine.ImageIO
+import vn.hp.anhthe.engine.MaskTools
 import vn.hp.anhthe.engine.PhotoSpec
 import vn.hp.anhthe.engine.Prefs
 import vn.hp.anhthe.engine.PrintSheet
@@ -28,9 +33,17 @@ import vn.hp.anhthe.engine.SheetOpts
 import vn.hp.anhthe.engine.Shirt
 import vn.hp.anhthe.engine.Shirts
 import vn.hp.anhthe.engine.Specs
+import vn.hp.anhthe.engine.Work
+import vn.hp.anhthe.engine.Works
+import kotlin.math.max
 import kotlin.math.roundToInt
 
-enum class Screen { Home, Sizes, Editor, Print, Settings }
+enum class Screen { Home, Works, Camera, Sizes, Editor, Saved, Print, Settings, WorkView }
+
+enum class Tool(val label: String) {
+    Adjust("Điều chỉnh"), Background("Nền"), Beauty("Làm đẹp"), Clothes("Thay đồ"),
+    Eraser("Bút tẩy"), Border("Viền"), Text("Chữ"), Ai("AI")
+}
 
 class MainVm(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
@@ -38,8 +51,11 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     var screen by mutableStateOf(Screen.Home)
     var sizesFrom = Screen.Home
+    var sizesQuery by mutableStateOf("")
     var customSpecs by mutableStateOf(Specs.parseCustom(prefs.customSpecs))
     var spec by mutableStateOf(Specs.find(prefs.specId, customSpecs) ?: Specs.builtIn[0])
+        private set
+    var recentSpecs by mutableStateOf(prefs.recentSpecs)
         private set
     var params by mutableStateOf(defaultParams())
         private set
@@ -55,6 +71,14 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         private set
     var aiApplied by mutableStateOf(false)
         private set
+    var tool by mutableStateOf<Tool?>(null)
+    var eraseMode by mutableStateOf(true)
+    var brushSize by mutableStateOf(0.06f)
+    var works by mutableStateOf(Works.list(app))
+        private set
+    var lastSaved by mutableStateOf<Work?>(null)
+        private set
+    var viewing by mutableStateOf<Work?>(null)
 
     // Màn in
     var sheet by mutableStateOf(SheetOpts())
@@ -62,11 +86,14 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         private set
     var sheetInfo by mutableStateOf("")
         private set
-    private var finalPhoto: Bitmap? = null
+    var printFrom = Screen.Editor
+    private var printPhoto: Bitmap? = null
+    private var printSpec: PhotoSpec = spec
 
     private var original: Bitmap? = null
     private var src: Bitmap? = null
     private var analysis: Analysis? = null
+    private var maskOrig: FloatArray? = null
     private var cut: Bitmap? = null
     private var cutEdge = Float.NaN
     private var previewJob: Job? = null
@@ -82,19 +109,27 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun go(s: Screen) { screen = s }
 
-    fun openSizes(from: Screen) { sizesFrom = from; screen = Screen.Sizes }
+    fun openSizes(from: Screen, query: String = "") { sizesFrom = from; sizesQuery = query; screen = Screen.Sizes }
 
-    fun pickSpec(s: PhotoSpec) {
+    fun pickSpec(s: PhotoSpec, thenCamera: Boolean = false, stay: Boolean = false) {
         spec = s
         prefs.specId = s.id
+        recentSpecs = (listOf(s.id) + recentSpecs.filter { it != s.id }).take(8)
+        prefs.recentSpecs = recentSpecs
         params = params.copy(spec = s)
         requestPreview()
-        if (screen == Screen.Sizes) screen = sizesFrom
+        when {
+            thenCamera -> screen = Screen.Camera
+            stay -> {}
+            screen == Screen.Sizes -> screen = sizesFrom
+        }
     }
 
     fun addCustomSpec(name: String, w: Float, h: Float, head: Float) {
-        val s = PhotoSpec("c_${System.currentTimeMillis()}", name.ifBlank { "Cỡ ${PhotoSpec.fmt(w)}x${PhotoSpec.fmt(h)}" },
-            Specs.CUSTOM, w, h, head, 0.10f)
+        val s = PhotoSpec(
+            "c_${System.currentTimeMillis()}", name.ifBlank { "Cỡ ${PhotoSpec.fmt(w)}x${PhotoSpec.fmt(h)} mm" },
+            Specs.CUSTOM, w, h, head, 0.10f
+        )
         customSpecs = customSpecs + s
         prefs.customSpecs = Specs.customToJson(customSpecs)
         pickSpec(s)
@@ -108,17 +143,13 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ---------- Ảnh nguồn ----------
 
-    fun loadImage(uri: Uri) {
+    /** Từ hộp công cụ: chọn ảnh rồi mở thẳng công cụ tương ứng. */
+    fun loadImage(uri: Uri, openTool: Tool? = null) {
         viewModelScope.launch {
             busy = "Đang nhận diện khuôn mặt và tách nền…"
             try {
-                val b = withContext(Dispatchers.IO) { ImageIO.load(ctx, uri, 2000) }
-                original = b
-                aiApplied = false
-                setSource(b)
-                params = params.copy(spec = spec, zoom = 1f, rotate = 0f, dx = 0f, dy = 0f)
-                screen = Screen.Editor
-                requestPreview()
+                val b = withContext(Dispatchers.IO) { ImageIO.load(ctx, uri, 1600) }
+                startEditing(b, openTool)
             } catch (e: Exception) {
                 toast = "Không mở được ảnh: ${e.message}"
             } finally {
@@ -127,18 +158,45 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun onCaptured(b: Bitmap) {
+        viewModelScope.launch {
+            busy = "Đang xử lý ảnh vừa chụp…"
+            try {
+                startEditing(ImageIO.ensureArgb(ImageIO.scaleToMax(b, 1600)), null)
+            } catch (e: Exception) {
+                toast = "Lỗi xử lý ảnh: ${e.message}"
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    private suspend fun startEditing(b: Bitmap, openTool: Tool?) {
+        original = b
+        aiApplied = false
+        setSource(b)
+        params = params.copy(
+            spec = spec, zoom = 1f, rotate = 0f, dx = 0f, dy = 0f, text = "",
+            removeBg = analysis?.mask != null
+        )
+        tool = openTool
+        screen = Screen.Editor
+        requestPreview()
+    }
+
     private suspend fun setSource(b: Bitmap) {
         b.setHasMipMap(true)
         val a = withContext(Dispatchers.Default) { Analyzer.analyze(b) }
         renderLock.withLock {
             src = b
             analysis = a
+            maskOrig = a.mask?.copyOf()
             cut = null
             cutEdge = Float.NaN
         }
         hasFace = a.hasFace
-        if (!a.hasFace) toast = "Không tìm thấy khuôn mặt – hãy kéo/phóng ảnh để căn tay"
-        if (a.mask == null) toast = "Không tách được nền – vẫn có thể căn cỡ và in"
+        if (!a.hasFace) toast = "Không tìm thấy khuôn mặt – dùng 2 ngón tay để căn ảnh trong khung"
+        else if (a.mask == null) toast = "Không tách được nền – vẫn có thể căn cỡ và in"
     }
 
     // ---------- Chỉnh sửa ----------
@@ -159,9 +217,44 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun resetAlign() = update { it.copy(zoom = 1f, rotate = 0f, dx = 0f, dy = 0f, autoStraighten = true) }
 
-    fun setBg(color: Int) {
+    fun setBg(color: Int, color2: Int = 0) {
         prefs.bgColor = color
-        update { it.copy(bgColor = color, removeBg = true) }
+        update { it.copy(bgColor = color, bgColor2 = color2, removeBg = true) }
+    }
+
+    /** Bút tẩy: (nx, ny) toạ độ chuẩn hoá trong khung ảnh, nr = bán kính theo bề rộng khung. */
+    fun brush(nx: Float, ny: Float, erase: Boolean) {
+        viewModelScope.launch(Dispatchers.Default) {
+            renderLock.withLock {
+                val s = src ?: return@withLock
+                val a = analysis ?: return@withLock
+                val mask = a.mask ?: return@withLock
+                val p = params
+                val w = 1000
+                val h = Renderer.outHeight(p.spec, w)
+                val g = Renderer.geometry(a, p, w, h)
+                val inv = Matrix()
+                if (!g.matrix.invert(inv)) return@withLock
+                val pt = floatArrayOf(nx * w, ny * h)
+                inv.mapPoints(pt)
+                val rad = brushSize * w / g.scale
+                val r = MaskTools.brush(mask, a.w, a.h, pt[0], pt[1], rad, erase) ?: return@withLock
+                val c = cut
+                if (c != null && cutEdge == p.edge) Renderer.updateCut(s, mask, p.edge, c, r) else cut = null
+            }
+            requestPreview(0)
+        }
+    }
+
+    fun resetMask() {
+        viewModelScope.launch(Dispatchers.Default) {
+            renderLock.withLock {
+                val m = analysis?.mask ?: return@withLock
+                maskOrig?.copyInto(m)
+                cut = null
+            }
+            requestPreview(0)
+        }
     }
 
     fun selectShirt(s: Shirt?) {
@@ -213,18 +306,23 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         toast = "Đã lưu mức làm đẹp yêu thích"
     }
 
-    fun resetBeauty() = update {
-        it.copy(smooth = 0.35f, whiten = 0.15f, brightness = 0f, contrast = 0f, saturation = 0f, sharpen = 0.3f)
+    fun beautyPreset(level: Int) = update {
+        when (level) {
+            0 -> it.copy(smooth = 0f, whiten = 0f, brightness = 0f, contrast = 0f, saturation = 0f, sharpen = 0.15f)
+            1 -> it.copy(smooth = 0.3f, whiten = 0.12f, brightness = 0.05f, contrast = 0.05f, saturation = 0f, sharpen = 0.3f)
+            2 -> it.copy(smooth = 0.55f, whiten = 0.25f, brightness = 0.1f, contrast = 0.08f, saturation = 0.05f, sharpen = 0.35f)
+            else -> it.copy(smooth = 0.8f, whiten = 0.4f, brightness = 0.15f, contrast = 0.1f, saturation = 0.08f, sharpen = 0.4f)
+        }
     }
 
     // ---------- Dựng ảnh ----------
 
-    private fun requestPreview() {
+    private fun requestPreview(wait: Long = 20) {
         if (src == null) return
         previewJob?.cancel()
         previewJob = viewModelScope.launch(Dispatchers.Default) {
-            delay(25)
-            val b = renderAt(560) ?: return@launch
+            delay(wait)
+            val b = renderAt(640) ?: return@launch
             withContext(Dispatchers.Main) { preview = b }
         }
     }
@@ -244,23 +342,32 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         Renderer.render(s, c, a, p, w, shirt)
     }
 
-    private fun finalWidth() = (spec.widthMm / 25.4f * prefs.dpi).roundToInt()
+    private fun finalWidth(sp: PhotoSpec = spec) = (sp.widthMm / 25.4f * prefs.dpi).roundToInt()
 
-    fun save(png: Boolean = false) {
+    fun save() {
         viewModelScope.launch {
-            busy = "Đang lưu ảnh…"
+            busy = "Đang tạo ảnh chất lượng cao…"
             try {
                 val b = withContext(Dispatchers.Default) { renderAt(finalWidth()) } ?: return@launch
-                val path = withContext(Dispatchers.IO) {
-                    ImageIO.saveImage(ctx, b, "AnhThe_${spec.id}", prefs.dpi, png)
+                val w = withContext(Dispatchers.IO) {
+                    val (path, uri) = ImageIO.saveImage(ctx, b, "AnhThe_${spec.shortLabel}", prefs.dpi)
+                    Works.add(ctx, b, spec, prefs.dpi, uri, path)
                 }
-                toast = "Đã lưu: $path"
+                works = Works.list(ctx)
+                lastSaved = w
+                screen = Screen.Saved
             } catch (e: Exception) {
                 toast = "Lỗi lưu ảnh: ${e.message}"
             } finally {
                 busy = null
             }
         }
+    }
+
+    fun deleteWork(w: Work) {
+        Works.delete(ctx, w)
+        works = Works.list(ctx)
+        if (viewing?.id == w.id) { viewing = null; screen = Screen.Works }
     }
 
     // ---------- AI ----------
@@ -271,7 +378,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             busy = "AI đang xử lý (10–60 giây)…"
             try {
                 val out = Gemini.edit(prefs.apiKey, prefs.model, s, prompt)
-                setSource(ImageIO.scaleToMax(out, 2000).let(ImageIO::ensureArgb))
+                setSource(ImageIO.ensureArgb(ImageIO.scaleToMax(out, 1600)))
                 aiApplied = true
                 requestPreview()
                 toast = "AI đã xử lý xong"
@@ -299,39 +406,88 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     fun openPrint() {
         viewModelScope.launch {
             busy = "Đang chuẩn bị ảnh in…"
-            finalPhoto = withContext(Dispatchers.Default) { renderAt(finalWidth()) }
+            val b = withContext(Dispatchers.Default) { renderAt(finalWidth()) }
             busy = null
-            if (finalPhoto != null) { screen = Screen.Print; refreshSheet() }
+            if (b != null) showPrint(b, spec, Screen.Editor)
         }
     }
+
+    fun openPrintWork(w: Work, from: Screen) {
+        viewModelScope.launch {
+            val b = withContext(Dispatchers.IO) { Works.load(w) } ?: run { toast = "Không đọc được ảnh"; return@launch }
+            showPrint(b, w.spec, from)
+        }
+    }
+
+    /** In một ảnh có sẵn: cắt giữa theo tỉ lệ cỡ đang chọn. */
+    fun openPrintImage(uri: Uri) {
+        viewModelScope.launch {
+            busy = "Đang mở ảnh…"
+            try {
+                val b = withContext(Dispatchers.IO) {
+                    val src = ImageIO.load(ctx, uri, 2400)
+                    val ratio = spec.widthMm / spec.heightMm
+                    val cw: Int; val ch: Int
+                    if (src.width.toFloat() / src.height > ratio) { ch = src.height; cw = (ch * ratio).roundToInt() }
+                    else { cw = src.width; ch = (cw / ratio).roundToInt() }
+                    val out = Bitmap.createBitmap(max(1, cw), max(1, ch), Bitmap.Config.ARGB_8888)
+                    Canvas(out).drawBitmap(
+                        src, null as android.graphics.Rect?,
+                        RectF(-(src.width - cw) / 2f, -(src.height - ch) / 2f, (src.width + cw) / 2f, (src.height + ch) / 2f),
+                        Paint(Paint.FILTER_BITMAP_FLAG)
+                    )
+                    out
+                }
+                showPrint(b, spec, Screen.Home)
+            } catch (e: Exception) {
+                toast = "Không mở được ảnh: ${e.message}"
+            } finally {
+                busy = null
+            }
+        }
+    }
+
+    private fun showPrint(b: Bitmap, sp: PhotoSpec, from: Screen) {
+        printPhoto = b
+        printSpec = sp
+        printFrom = from
+        screen = Screen.Print
+        refreshSheet()
+    }
+
+    val printSpecLabel get() = "${printSpec.name} · ${printSpec.label}"
 
     fun updateSheet(f: (SheetOpts) -> SheetOpts) { sheet = f(sheet); refreshSheet() }
 
     private fun refreshSheet() {
-        val ph = finalPhoto ?: return
+        val ph = printPhoto ?: return
+        val sp = printSpec
+        val o = sheet
         viewModelScope.launch(Dispatchers.Default) {
-            val (b, l) = PrintSheet.preview(ph, spec, sheet, 900)
+            val (b, l) = PrintSheet.preview(ph, sp, o, 900)
             withContext(Dispatchers.Main) {
                 sheetPreview = b
-                sheetInfo = "${l.cells.size} ảnh / tối đa ${l.maxCount} ảnh trên khổ ${sheet.paper.name}"
+                sheetInfo = "${l.cells.size} ảnh / tối đa ${l.maxCount} ảnh trên khổ ${o.paper.name}"
             }
         }
     }
 
     fun printSheet() {
-        val ph = finalPhoto ?: return
-        try { PrintSheet.print(ctx.mainActivity ?: return, ph, spec, sheet) } catch (e: Exception) { toast = "Lỗi in: ${e.message}" }
+        val ph = printPhoto ?: return
+        val act = MainActivity.current?.get() ?: return
+        try { PrintSheet.print(act, ph, printSpec, sheet) } catch (e: Exception) { toast = "Lỗi in: ${e.message}" }
     }
 
     fun saveSheet(pdf: Boolean) {
-        val ph = finalPhoto ?: return
+        val ph = printPhoto ?: return
+        val sp = printSpec
         viewModelScope.launch {
             busy = "Đang xuất tờ in…"
             try {
                 val path = withContext(Dispatchers.IO) {
-                    if (pdf) ImageIO.savePdf(ctx, "ToIn_${spec.id}") {
-                        PrintSheet.writePdf(it, ph, spec, sheet, sheet.paper.wMm, sheet.paper.hMm)
-                    } else ImageIO.saveImage(ctx, PrintSheet.jpg(ph, spec, sheet), "ToIn_${spec.id}", 300)
+                    if (pdf) ImageIO.savePdf(ctx, "ToIn_${sp.shortLabel}") {
+                        PrintSheet.writePdf(it, ph, sp, sheet, sheet.paper.wMm, sheet.paper.hMm)
+                    } else ImageIO.saveImage(ctx, PrintSheet.jpg(ph, sp, sheet), "ToIn_${sp.shortLabel}", 300).first
                 }
                 toast = "Đã lưu: $path"
             } catch (e: Exception) {
@@ -342,9 +498,6 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 }
-
-/** Activity hiện tại – PrintManager cần context của Activity. */
-private val Application.mainActivity get() = MainActivity.current?.get()
 
 object BuildConfigInfo {
     fun version(vm: MainVm): String = try {

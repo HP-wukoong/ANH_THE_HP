@@ -7,12 +7,16 @@ import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Typeface
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 data class EditParams(
     val spec: PhotoSpec,
     val removeBg: Boolean = true,
     val bgColor: Int = Color.WHITE,
+    /** Nền chuyển màu: màu dưới (0 = tắt) */
+    val bgColor2: Int = 0,
     /** -1..1: âm = giữ nhiều viền tóc hơn, dương = cắt sát hơn */
     val edge: Float = 0f,
     val shirtId: String? = null,
@@ -31,11 +35,19 @@ data class EditParams(
     val contrast: Float = 0f,
     val saturation: Float = 0f,
     val sharpen: Float = 0.3f,
+    val border: Boolean = false,
+    val borderColor: Int = 0xFF1565C0.toInt(),
+    val borderMm: Float = 0.5f,
+    val text: String = "",
+    val textColor: Int = Color.BLACK,
+    val textSize: Float = 0.07f,
+    val textStrip: Boolean = true,
 )
 
 /** Vị trí khuôn mặt trong ảnh xuất (px). */
 class Geo(
     val matrix: Matrix,
+    val scale: Float,
     val faceCx: Float,
     val crownY: Float,
     val chinY: Float,
@@ -56,8 +68,16 @@ object Renderer {
             postScale(s, s)
             postTranslate(tx, crownY - a.crownOff * s)
         }
-        return Geo(m, tx, crownY, crownY + a.headH * s, a.faceW * s, a.headH * s)
+        return Geo(m, s, tx, crownY, crownY + a.headH * s, a.faceW * s, a.headH * s)
     }
+
+    private fun alphaOf(m: Float, lo: Float, inv: Float): Int {
+        val t = ((m - lo) * inv).coerceIn(0f, 1f)
+        return (t * t * (3f - 2f * t) * 255f + 0.5f).toInt()
+    }
+
+    private fun lo(edge: Float) = 0.25f + edge * 0.2f
+    private const val SPAN = 0.5f
 
     /** Ảnh người với kênh alpha từ mặt nạ. */
     fun cutout(src: Bitmap, mask: FloatArray, edge: Float): Bitmap {
@@ -65,15 +85,27 @@ object Renderer {
         val h = src.height
         val px = IntArray(w * h)
         src.getPixels(px, 0, w, 0, 0, w, h)
-        val lo = 0.30f + edge * 0.22f
-        val hi = lo + 0.35f
-        val inv = 1f / (hi - lo)
-        for (i in px.indices) {
-            val t = ((mask[i] - lo) * inv).coerceIn(0f, 1f)
-            val al = t * t * (3f - 2f * t)
-            px[i] = ((al * 255f + 0.5f).toInt() shl 24) or (px[i] and 0xFFFFFF)
-        }
+        val lo = lo(edge)
+        val inv = 1f / SPAN
+        for (i in px.indices) px[i] = (alphaOf(mask[i], lo, inv) shl 24) or (px[i] and 0xFFFFFF)
         return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { it.setHasMipMap(true) }
+    }
+
+    /** Cập nhật một vùng của ảnh tách nền sau khi dùng bút tẩy. */
+    fun updateCut(src: Bitmap, mask: FloatArray, edge: Float, cut: Bitmap, r: IntArray) {
+        val w = src.width
+        val rw = r[2] - r[0] + 1
+        val rh = r[3] - r[1] + 1
+        val px = IntArray(rw * rh)
+        src.getPixels(px, 0, rw, r[0], r[1], rw, rh)
+        val lo = lo(edge)
+        val inv = 1f / SPAN
+        for (y in 0 until rh) for (x in 0 until rw) {
+            val i = y * rw + x
+            px[i] = (alphaOf(mask[(r[1] + y) * w + r[0] + x], lo, inv) shl 24) or (px[i] and 0xFFFFFF)
+        }
+        cut.setPixels(px, 0, rw, r[0], r[1], rw, rh)
+        cut.prepareToDraw()
     }
 
     private fun colorMatrix(p: EditParams): ColorMatrix? {
@@ -116,7 +148,17 @@ object Renderer {
 
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
-        c.drawColor(if (p.removeBg) p.bgColor or 0xFF000000.toInt() else Color.WHITE)
+        if (p.removeBg) {
+            if (p.bgColor2 != 0) {
+                val gp = Paint().apply {
+                    shader = android.graphics.LinearGradient(
+                        0f, 0f, 0f, h.toFloat(), p.bgColor or 0xFF000000.toInt(), p.bgColor2 or 0xFF000000.toInt(),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                }
+                c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), gp)
+            } else c.drawColor(p.bgColor or 0xFF000000.toInt())
+        } else c.drawColor(Color.WHITE)
         c.drawBitmap(person, 0f, 0f, null)
         person.recycle()
 
@@ -130,6 +172,33 @@ object Renderer {
             c.drawBitmap(shirt.bmp, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
         }
         if (p.sharpen > 0.01f) Beauty.sharpen(out, p.sharpen)
+
+        if (p.text.isNotBlank()) {
+            val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = p.textColor or 0xFF000000.toInt()
+                textSize = h * p.textSize
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.CENTER
+            }
+            val lines = p.text.trim().lines().take(3)
+            val lh = tp.textSize * 1.15f
+            val blockH = lh * lines.size + tp.textSize * 0.35f
+            if (p.textStrip) {
+                c.drawRect(0f, h - blockH, w.toFloat(), h.toFloat(), Paint().apply { color = Color.WHITE })
+            }
+            lines.forEachIndexed { i, line ->
+                // Thu nhỏ chữ nếu dòng quá dài
+                val maxW = w * 0.94f
+                val tw = tp.measureText(line)
+                val sp = Paint(tp).apply { if (tw > maxW) textSize = tp.textSize * maxW / tw }
+                c.drawText(line, w / 2f, h - blockH + lh * (i + 1) - tp.textSize * 0.1f, sp)
+            }
+        }
+        if (p.border) {
+            val bw = max(1f, p.borderMm / p.spec.widthMm * w)
+            val bp = Paint().apply { style = Paint.Style.STROKE; strokeWidth = bw; color = p.borderColor or 0xFF000000.toInt() }
+            c.drawRect(bw / 2, bw / 2, w - bw / 2, h - bw / 2, bp)
+        }
         return out
     }
 }

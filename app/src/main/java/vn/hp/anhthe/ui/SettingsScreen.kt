@@ -79,6 +79,18 @@ fun SettingsScreen(vm: MainVm) {
             }
             Card {
                 Column(Modifier.padding(16.dp)) {
+                    SectionTitle("Máy ảnh")
+                    var auto by remember { mutableStateOf(vm.prefs.autoCapture) }
+                    var backCam by remember { mutableStateOf(vm.prefs.backCamera) }
+                    SwitchRow("Tự chụp khi tư thế chuẩn", auto, "Giữ yên 1,5 giây trong khung là tự chụp") { auto = it; vm.prefs.autoCapture = it }
+                    SwitchRow("Mặc định dùng camera sau", backCam, "Nét hơn khi có người chụp giúp") { backCam = it; vm.prefs.backCamera = it }
+                    TextButton(onClick = { vm.prefs.guideShown = false; vm.toast = "Hướng dẫn chụp sẽ hiện lại ở lần mở camera tới" }) {
+                        Text("Xem lại hướng dẫn chụp")
+                    }
+                }
+            }
+            Card {
+                Column(Modifier.padding(16.dp)) {
                     SectionTitle("AI (tuỳ chọn) – Google Gemini")
                     Text(
                         "Nhập API key để bật tab AI: làm nét/phục hồi ảnh, mặc vest, áo sơ mi, áo dài… " +

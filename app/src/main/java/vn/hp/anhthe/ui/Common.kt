@@ -1,9 +1,24 @@
 package vn.hp.anhthe.ui
 
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -12,24 +27,34 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import vn.hp.anhthe.engine.Work
 import java.util.Locale
 
+val Teal = Color(0xFF19A589)
+val TealDark = Color(0xFF0F7A66)
+val PageBg = Color(0xFFF6F7F9)
+
 private val Scheme = lightColorScheme(
-    primary = Color(0xFF1565C0),
+    primary = Teal,
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6E6FF),
-    onPrimaryContainer = Color(0xFF0B2E63),
-    secondary = Color(0xFF00897B),
-    secondaryContainer = Color(0xFFCCEFEA),
-    background = Color(0xFFF4F7FB),
-    surface = Color(0xFFFFFFFF),
-    surfaceVariant = Color(0xFFE7EDF5),
-    surfaceContainer = Color(0xFFEEF3F9),
-    surfaceContainerHigh = Color(0xFFE7EDF5),
-    surfaceContainerLow = Color(0xFFF7F9FC),
+    primaryContainer = Color(0xFFD5F2EB),
+    onPrimaryContainer = Color(0xFF00382D),
+    secondary = Color(0xFF3D7BF7),
+    secondaryContainer = Color(0xFFDCE7FF),
+    background = PageBg,
+    surface = Color.White,
+    surfaceVariant = Color(0xFFF0F2F5),
+    surfaceContainer = Color(0xFFF2F4F6),
+    surfaceContainerHigh = Color(0xFFECEFF2),
+    surfaceContainerLow = Color(0xFFF8F9FA),
+    surfaceContainerLowest = Color.White,
 )
 
 @Composable
@@ -68,9 +93,55 @@ fun SwitchRow(label: String, checked: Boolean, sub: String? = null, onChange: (B
 }
 
 @Composable
-fun SectionTitle(text: String) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
-        modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
+        modifier = modifier.padding(top = 8.dp, bottom = 4.dp)
     )
 }
+
+/** Nút tròn có biểu tượng + chữ bên dưới, kiểu lưới công cụ. */
+@Composable
+fun ToolCircle(icon: ImageVector, label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Box(
+            Modifier.size(56.dp).clip(CircleShape).background(Color.White)
+                .padding(1.dp).clip(CircleShape).background(Color(0xFFF7F8FA)),
+            contentAlignment = Alignment.Center
+        ) { Icon(icon, null, Modifier.size(30.dp), tint = tint) }
+        Text(
+            label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 6.dp), maxLines = 2
+        )
+    }
+}
+
+/** Ô số có nút − / + (nhấn giữ hoặc bấm nhiều lần). */
+@Composable
+fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        FilledTonalIconButton(onClick = onMinus) { Icon(Icons.Default.Remove, "Giảm") }
+        Text(value, Modifier.width(72.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+        FilledTonalIconButton(onClick = onPlus) { Icon(Icons.Default.Add, "Tăng") }
+    }
+}
+
+fun shareWork(ctx: Context, w: Work) {
+    val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", w.file)
+    val i = Intent(Intent.ACTION_SEND).apply {
+        type = "image/jpeg"
+        putExtra(Intent.EXTRA_STREAM, uri)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    ctx.startActivity(Intent.createChooser(i, "Chia sẻ ảnh thẻ").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+val CardShape = RoundedCornerShape(16.dp)
+val Spacing = Arrangement.spacedBy(12.dp)
+
+@Composable
+fun BackTo(vm: vn.hp.anhthe.MainVm, s: vn.hp.anhthe.Screen) = androidx.activity.compose.BackHandler { vm.go(s) }

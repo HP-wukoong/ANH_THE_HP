@@ -82,7 +82,7 @@ object ImageIO {
         return bytes
     }
 
-    fun saveImage(ctx: Context, b: Bitmap, prefix: String, dpi: Int, png: Boolean = false): String {
+    fun saveImage(ctx: Context, b: Bitmap, prefix: String, dpi: Int, png: Boolean = false): Pair<String, Uri> {
         val name = "${prefix}_${stamp()}.${if (png) "png" else "jpg"}"
         val bytes = if (png) {
             ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
@@ -98,7 +98,7 @@ object ImageIO {
         cr.openOutputStream(uri)?.use { it.write(bytes) } ?: error("Không ghi được file")
         values.clear(); values.put(MediaStore.Images.Media.IS_PENDING, 0)
         cr.update(uri, values, null, null)
-        return "Ảnh/$FOLDER/$name"
+        return "Ảnh/$FOLDER/$name" to uri
     }
 
     fun savePdf(ctx: Context, prefix: String, writer: (java.io.OutputStream) -> Unit): String {
