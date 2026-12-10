@@ -1,0 +1,56 @@
+package vn.hp.anhthe.engine
+
+import android.content.Context
+
+class Prefs(ctx: Context) {
+    private val sp = ctx.getSharedPreferences("anhthe", Context.MODE_PRIVATE)
+
+    var apiKey: String
+        get() = sp.getString("apiKey", "") ?: ""
+        set(v) = sp.edit().putString("apiKey", v.trim()).apply()
+
+    var model: String
+        get() = sp.getString("model", DEFAULT_MODEL) ?: DEFAULT_MODEL
+        set(v) = sp.edit().putString("model", v.trim().ifEmpty { DEFAULT_MODEL }).apply()
+
+    var dpi: Int
+        get() = sp.getInt("dpi", 600)
+        set(v) = sp.edit().putInt("dpi", v).apply()
+
+    var specId: String?
+        get() = sp.getString("specId", "vn_3x4")
+        set(v) = sp.edit().putString("specId", v).apply()
+
+    var customSpecs: String?
+        get() = sp.getString("customSpecs", "[]")
+        set(v) = sp.edit().putString("customSpecs", v).apply()
+
+    var bgColor: Int
+        get() = sp.getInt("bgColor", 0xFFFFFFFF.toInt())
+        set(v) = sp.edit().putInt("bgColor", v).apply()
+
+    var shirtGroup: String
+        get() = sp.getString("shirtGroup", "Nam") ?: "Nam"
+        set(v) = sp.edit().putString("shirtGroup", v).apply()
+
+    /** Mức làm đẹp yêu thích: smooth, whiten, brightness, contrast, saturation, sharpen */
+    var beauty: FloatArray
+        get() {
+            val s = sp.getString("beauty", null) ?: return floatArrayOf(0.35f, 0.15f, 0f, 0f, 0f, 0.3f)
+            return s.split(",").mapNotNull { it.toFloatOrNull() }.toFloatArray()
+                .takeIf { it.size == 6 } ?: floatArrayOf(0.35f, 0.15f, 0f, 0f, 0f, 0.3f)
+        }
+        set(v) = sp.edit().putString("beauty", v.joinToString(",")).apply()
+
+    /** Chỉnh áo đã nhớ cho từng mẫu: scale, width, dy, dx */
+    fun shirtAdjust(id: String): FloatArray? =
+        sp.getString("shirt_$id", null)?.split(",")?.mapNotNull { it.toFloatOrNull() }
+            ?.toFloatArray()?.takeIf { it.size == 4 }
+
+    fun setShirtAdjust(id: String, v: FloatArray) =
+        sp.edit().putString("shirt_$id", v.joinToString(",")).apply()
+
+    companion object {
+        const val DEFAULT_MODEL = "gemini-2.5-flash-image"
+    }
+}

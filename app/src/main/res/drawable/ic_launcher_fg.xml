@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Khung ảnh thẻ 3x4 với chân dung -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M38,28h32a4,4 0 0 1 4,4v44a4,4 0 0 1 -4,4h-32a4,4 0 0 1 -4,-4v-44a4,4 0 0 1 4,-4z" />
+    <path android:fillColor="#FF90CAF9"
+        android:pathData="M39,32h30v44h-30z" />
+    <path android:fillColor="#FF0D47A1"
+        android:pathData="M54,40a8,9 0 1 1 0,18a8,9 0 1 1 0,-18z" />
+    <path android:fillColor="#FF0D47A1"
+        android:pathData="M39,76c0,-9 6,-15 15,-15s15,6 15,15z" />
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M50,61l4,6l4,-6z" />
+</vector>
