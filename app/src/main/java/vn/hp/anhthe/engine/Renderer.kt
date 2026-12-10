@@ -95,11 +95,16 @@ object Renderer {
         val lo = lo(edge)
         val inv = 1f / SPAN
         for (i in px.indices) px[i] = (alphaOf(mask[i], lo, inv) shl 24) or (px[i] and 0xFFFFFF)
-        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).also { it.setHasMipMap(true) }
+        // Phải là bitmap ghi được: bút tẩy sẽ sửa trực tiếp từng vùng (createBitmap(int[]) trả về bitmap chỉ đọc)
+        return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also {
+            it.setPixels(px, 0, w, 0, 0, w, h)
+            it.setHasMipMap(true)
+        }
     }
 
     /** Cập nhật một vùng của ảnh tách nền sau khi dùng bút tẩy. */
     fun updateCut(src: Bitmap, mask: FloatArray, edge: Float, cut: Bitmap, r: IntArray) {
+        if (!cut.isMutable) return
         val w = src.width
         val rw = r[2] - r[0] + 1
         val rh = r[3] - r[1] + 1

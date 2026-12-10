@@ -371,7 +371,13 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 val rad = brushSize * w / g.scale
                 val r = MaskTools.brush(mask, a.w, a.h, pt[0], pt[1], rad, erase) ?: return@withLock
                 val c = cut
-                if (c != null && cutEdge == p.edge) Renderer.updateCut(s, mask, p.edge, c, r) else cut = null
+                try {
+                    if (c != null && c.isMutable && cutEdge == p.edge) Renderer.updateCut(s, mask, p.edge, c, r) else cut = null
+                } catch (e: Throwable) {
+                    // Không để lỗi vẽ làm văng app: dựng lại ảnh tách nền ở lần xem tới
+                    ErrorLog.log(ctx, "Bút tẩy", e)
+                    cut = null
+                }
             }
             requestPreview(interactive = true)
         }
