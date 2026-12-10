@@ -42,6 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -65,7 +67,7 @@ import vn.hp.anhthe.Screen
 @Composable
 fun PositionScreen(vm: MainVm) {
     BackHandler { vm.go(Screen.Home) }
-    var panel by remember { mutableStateOf(0) } // 0 = không, 1 = sửa nghiêng, 2 = thu phóng
+    var panel by remember { mutableStateOf(1) } // 0 = không, 1 = sửa nghiêng, 2 = thu phóng
     var box by remember { mutableStateOf(IntSize.Zero) }
     val p = vm.params
     Scaffold(
@@ -84,19 +86,50 @@ fun PositionScreen(vm: MainVm) {
         }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+            val dens = androidx.compose.ui.platform.LocalDensity.current
+            Box(
+                Modifier.weight(1f).fillMaxWidth().clipToBounds().padding(horizontal = 56.dp, vertical = 64.dp),
+                contentAlignment = Alignment.Center
+            ) {
                 Box(
                     Modifier.aspectRatio(vm.spec.widthMm / vm.spec.heightMm, matchHeightConstraintsFirst = true)
-                        .shadow(12.dp).background(Color.White)
                         .onSizeChanged { box = it }
                         .pointerInput(Unit) {
                             detectTransformGestures { _, pan, zoom, rotation ->
                                 if (box.width > 0) vm.gesture(pan.x / box.width, pan.y / box.height, zoom, rotation)
                             }
-                        }
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    vm.preview?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+                    // Ảnh gốc tràn ra ngoài khung (phần ngoài khung bị làm tối)
+                    val k = 1f + 2f * vn.hp.anhthe.CONTEXT_MARGIN
+                    vm.preview?.let {
+                        with(dens) {
+                            Image(
+                                it.asImageBitmap(), null,
+                                Modifier.requiredSize((box.width * k).toDp(), (box.height * k).toDp()),
+                                contentScale = ContentScale.FillBounds
+                            )
+                        }
+                    }
+                    Canvas(Modifier.fillMaxSize()) {
+                        val mx = size.width * vn.hp.anhthe.CONTEXT_MARGIN
+                        val my = size.height * vn.hp.anhthe.CONTEXT_MARGIN
+                        val dim = Color(0xB3000000)
+                        drawRect(dim, Offset(-mx, -my), Size(size.width + 2 * mx, my))
+                        drawRect(dim, Offset(-mx, size.height), Size(size.width + 2 * mx, my))
+                        drawRect(dim, Offset(-mx, 0f), Size(mx, size.height))
+                        drawRect(dim, Offset(size.width, 0f), Size(mx, size.height))
+                        // Lưới chia 3 trong khung
+                        val g = Color(0x40FFFFFF)
+                        for (i in 1..2) {
+                            drawLine(g, Offset(size.width * i / 3, 0f), Offset(size.width * i / 3, size.height), 1.5f)
+                            drawLine(g, Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3), 1.5f)
+                        }
+                        drawRect(Color.White, Offset.Zero, size, style = Stroke(2f))
+                    }
                     HeadOutline(vm)
+                    DimensionRulers(vm.spec, vm.prefs.dpi, Color(0xFFB8C0C8))
                 }
                 Column(
                     Modifier.align(Alignment.TopCenter).clip(RoundedCornerShape(12.dp)).background(Color(0x99000000))
@@ -108,7 +141,7 @@ fun PositionScreen(vm: MainVm) {
                 }
             }
             if (panel == 1) Column(Modifier.background(Color(0xFF2A2E33)).padding(horizontal = 16.dp, vertical = 4.dp)) {
-                DarkSlider("Sửa chữa (xoay tinh)", p.rotate, -20f..20f, ::deg) { v -> vm.update { it.copy(rotate = v) } }
+                BubbleSlider("Sửa chữa", p.rotate, -45f..45f, dark = true) { v -> vm.update { it.copy(rotate = v) } }
             }
             if (panel == 2) Column(Modifier.background(Color(0xFF2A2E33)).padding(horizontal = 16.dp, vertical = 4.dp)) {
                 DarkSlider("Thu phóng", p.zoom, 0.4f..2.5f, ::pct) { v -> vm.update { it.copy(zoom = v) } }

@@ -140,6 +140,22 @@ object Renderer {
         }
     }
 
+    /**
+     * Ảnh gốc đặt theo khung, có thêm lề `margin` (tỉ lệ) quanh khung để thấy phần ảnh bên ngoài
+     * (màn Điều chỉnh – phần ngoài khung sẽ được làm tối trên giao diện).
+     */
+    fun renderContext(src: Bitmap, a: Analysis, p: EditParams, w: Int, margin: Float): Bitmap {
+        val h = outHeight(p.spec, w)
+        val mx = (w * margin).toInt()
+        val my = (h * margin).toInt()
+        val out = Bitmap.createBitmap(w + 2 * mx, h + 2 * my, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(0xFF2B2F33.toInt())
+        val m = Matrix(geometry(a, p, w, h).matrix).apply { postTranslate(mx.toFloat(), my.toFloat()) }
+        c.drawBitmap(src, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+        return out
+    }
+
     /** fast = bản xem nhanh khi đang kéo: bỏ làm mịn da và làm nét (nặng nhất). */
     fun render(
         src: Bitmap,

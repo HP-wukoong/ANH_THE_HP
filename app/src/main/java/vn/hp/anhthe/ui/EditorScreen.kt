@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Brush
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -170,7 +171,7 @@ fun EditorScreen(vm: MainVm) {
                 },
                 actions = {
                     TextButton(onClick = { vm.openPrint() }) { Text("In") }
-                    Button(onClick = { vm.save() }, modifier = Modifier.padding(end = 8.dp).sakuga(FxKind.Impact, "LƯU!")) { Text("Lưu") }
+                    Button(onClick = { vm.askDpi = true }, modifier = Modifier.padding(end = 8.dp).sakuga(FxKind.Impact, "LƯU!")) { Text("Lưu") }
                 }
             )
         }
@@ -220,12 +221,13 @@ fun EditorScreen(vm: MainVm) {
             }
         }
     }
+    if (vm.askDpi) DpiDialog(vm)
     if (confirmExit) AlertDialog(
         onDismissRequest = { confirmExit = false },
         title = { Text("Thoát chỉnh sửa?") },
         text = { Text("Ảnh chưa lưu sẽ bị bỏ.") },
         confirmButton = { TextButton(onClick = { confirmExit = false; vm.tool = null; vm.go(Screen.Home) }, modifier = Modifier.sakuga(FxKind.Smoke)) { Text("Thoát") } },
-        dismissButton = { TextButton(onClick = { confirmExit = false; vm.save() }) { Text("Lưu ảnh") } }
+        dismissButton = { TextButton(onClick = { confirmExit = false; vm.askDpi = true }) { Text("Lưu ảnh") } }
     )
 }
 
@@ -236,9 +238,9 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
     val erasing = vm.tool == Tool.Eraser
     val clothes = vm.tool == Tool.Clothes && vm.params.shirtId != null
     androidx.compose.runtime.LaunchedEffect(vm.tool) { vm.refreshPreview() }
-    Box(modifier.padding(20.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.padding(horizontal = 30.dp, vertical = 26.dp), contentAlignment = Alignment.Center) {
         // Nút So sánh (giữ để xem ảnh gốc) và Bút tẩy, góc phải như app gốc
-        Column(Modifier.align(Alignment.TopEnd).padding(top = 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.align(Alignment.BottomEnd), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(
                 Modifier.size(40.dp).clip(CircleShape).background(Color.White)
                     .pointerInput(Unit) {
@@ -314,7 +316,37 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
                     drawLine(c, Offset(size.width / 2, 0f), Offset(size.width / 2, size.height), 2f, pathEffect = dash)
                 }
             }
+            DimensionRulers(vm.spec, vm.prefs.dpi)
             val cur = cursor
+            // Kính lúp khi tô bút tẩy: phóng to vùng dưới ngón tay, chấm đỏ là đầu bút
+            val pv = vm.preview
+            if (erasing && cur != null && pv != null && box.width > 0) {
+                val img = remember(pv) { pv.asImageBitmap() }
+                val onLeft = cur.x > box.width / 2f || cur.y > box.height * 0.35f
+                Canvas(
+                    Modifier.align(if (onLeft) Alignment.TopStart else Alignment.TopEnd).size(118.dp)
+                        .shadow(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+                ) {
+                    val zoom = 2.2f
+                    val sx = pv.width.toFloat() / box.width
+                    val sy = pv.height.toFloat() / box.height
+                    val srcW = size.width / zoom * sx
+                    val srcH = size.height / zoom * sy
+                    val cx = cur.x * sx
+                    val cy = cur.y * sy
+                    val l = (cx - srcW / 2).toInt().coerceIn(0, (pv.width - srcW).toInt().coerceAtLeast(0))
+                    val t = (cy - srcH / 2).toInt().coerceIn(0, (pv.height - srcH).toInt().coerceAtLeast(0))
+                    drawRect(Color.White)
+                    drawImage(
+                        img, androidx.compose.ui.unit.IntOffset(l, t), androidx.compose.ui.unit.IntSize(srcW.toInt(), srcH.toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt())
+                    )
+                    val dot = Offset((cx - l) / srcW * size.width, (cy - t) / srcH * size.height)
+                    drawCircle(Color(0x55FF1744), vm.brushSize * box.width * zoom, dot)
+                    drawCircle(Color(0xFFFF1744), 6.dp.toPx(), dot)
+                    drawRect(Color.White, style = Stroke(3.dp.toPx()))
+                }
+            }
             if (vm.comparing) Text(
                 "Ảnh gốc", color = Color.White,
                 modifier = Modifier.align(Alignment.TopCenter).padding(6.dp).clip(RoundedCornerShape(8.dp))
@@ -461,17 +493,36 @@ private fun HsvPicker(color: Int, onChange: (Int) -> Unit) {
 
 @Composable
 private fun EraserPanel(vm: MainVm) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        FilterChip(selected = vm.eraseMode, onClick = { vm.eraseMode = true }, label = { Text("Bút tẩy") })
-        FilterChip(selected = !vm.eraseMode, onClick = { vm.eraseMode = false }, label = { Text("Khôi phục") })
-        Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = { vm.resetMask() }) { Text("Đặt lại") }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Kích cỡ", modifier = Modifier.width(56.dp))
+        androidx.compose.material3.Slider(
+            value = vm.brushSize, onValueChange = { vm.brushSize = it }, valueRange = 0.01f..0.15f,
+            modifier = Modifier.weight(1f)
+        )
+        Text("${((vm.brushSize - 0.01f) / 0.14f * 100).toInt()}", modifier = Modifier.width(36.dp), color = Teal, fontWeight = FontWeight.SemiBold)
     }
-    LabeledSlider("Kích cỡ bút", vm.brushSize, 0.015f..0.15f, { "${(it * 100).toInt()}" }) { vm.brushSize = it }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        EraseAction(Icons.Default.AutoFixNormal, "Bút Tẩy", vm.eraseMode) { vm.eraseMode = true }
+        EraseAction(Icons.Default.Brush, "Khôi phục", !vm.eraseMode) { vm.eraseMode = false }
+        EraseAction(Icons.Default.Refresh, "Đặt lại", false) { vm.resetMask() }
+        EraseAction(Icons.Default.Check, "Xong", false) { vm.tool = null }
+    }
     Text(
-        "Tô lên ảnh: Bút tẩy xoá phần nền còn sót, Khôi phục vẽ lại phần tóc/vai bị mất.",
+        "Tô lên ảnh: kính lúp góc trên hiện vùng đang tô. Bút Tẩy xoá nền còn sót, Khôi phục vẽ lại tóc/vai bị mất.",
         style = MaterialTheme.typography.bodySmall, color = Color.Gray
     )
+}
+
+@Composable
+private fun EraseAction(icon: ImageVector, label: String, selected: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier.sakuga().clip(RoundedCornerShape(12.dp)).background(if (selected) Color(0xFFD5F2EB) else Color.Transparent)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, label, tint = if (selected) Teal else Color(0xFF5F6368))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = if (selected) Teal else Color(0xFF5F6368))
+    }
 }
 
 @Composable
@@ -646,4 +697,36 @@ private fun AiPanel(vm: MainVm) {
         }) { Text("Chạy AI") }
         if (vm.aiApplied) OutlinedButton(onClick = { vm.undoAi() }) { Text("Về ảnh gốc") }
     }
+}
+
+/** Hộp chọn độ phân giải khi Lưu (giống app gốc: 300 / 350 / 450 / 600 / HD). */
+@Composable
+private fun DpiDialog(vm: MainVm) {
+    val spec = vm.spec
+    var sel by remember { mutableStateOf(vm.prefs.dpi) }
+    val opts = listOf(300 to "300", 350 to "350", 450 to "450", 600 to "600", 1200 to "HD (1200)")
+    AlertDialog(
+        onDismissRequest = { vm.askDpi = false },
+        title = { Text("Độ phân giải hình ảnh (DPI)") },
+        text = {
+            Column {
+                if (spec.pxW > 0) Text("Cỡ này nộp online, luôn lưu đúng ${spec.pxW} × ${spec.pxH} px.", color = Teal)
+                opts.forEach { (d, label) ->
+                    val w = spec.outWidth(d)
+                    val h = if (spec.pxH > 0) spec.pxH else (spec.heightMm / 25.4f * d).toInt()
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { sel = d }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = sel == d, onClick = { sel = d })
+                        Text(label, Modifier.weight(1f), fontWeight = if (sel == d) FontWeight.SemiBold else FontWeight.Normal)
+                        Text("$w × $h px", color = Color.Gray, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (sel >= 1200) Text("Ảnh HD rất lớn – dùng khi cần in khổ to.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+            }
+        },
+        confirmButton = { Button(onClick = { vm.saveWithDpi(sel) }, modifier = Modifier.sakuga(FxKind.Impact, "LƯU!")) { Text("OK") } },
+        dismissButton = { TextButton(onClick = { vm.askDpi = false }) { Text("Huỷ") } }
+    )
 }

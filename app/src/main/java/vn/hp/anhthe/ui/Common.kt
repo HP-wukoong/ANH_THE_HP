@@ -31,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -222,3 +223,68 @@ fun Modifier.glass(
 val GlassBarColors @Composable get() = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
     containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent
 )
+
+/**
+ * Thước kích thước quanh khung ảnh (giống app gốc): trên = rộng px, trái = cao px,
+ * phải = cao mm, dưới = rộng mm. Vẽ ra ngoài mép khung.
+ */
+@Composable
+fun DimensionRulers(spec: vn.hp.anhthe.engine.PhotoSpec, dpi: Int, color: Color = Color(0xFF8A9199)) {
+    val pw = spec.outWidth(dpi)
+    val ph = if (spec.pxH > 0) spec.pxH else (spec.heightMm / 25.4f * dpi).toInt()
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val gap = 8.dp.toPx()
+        val tick = 4.dp.toPx()
+        val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            this.color = color.toArgbCompat(); textSize = 10.dp.toPx(); textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val lw = 1.dp.toPx()
+        fun hLine(y: Float, label: String) {
+            drawLine(color, androidx.compose.ui.geometry.Offset(0f, y), androidx.compose.ui.geometry.Offset(size.width, y), lw)
+            drawLine(color, androidx.compose.ui.geometry.Offset(0f, y - tick), androidx.compose.ui.geometry.Offset(0f, y + tick), lw)
+            drawLine(color, androidx.compose.ui.geometry.Offset(size.width, y - tick), androidx.compose.ui.geometry.Offset(size.width, y + tick), lw)
+            val tw = paint.measureText(label) + 8.dp.toPx()
+            drawRect(Color(0xFFF4F6F8), androidx.compose.ui.geometry.Offset(size.width / 2 - tw / 2, y - 6.dp.toPx()), androidx.compose.ui.geometry.Size(tw, 12.dp.toPx()))
+            drawContext.canvas.nativeCanvas.drawText(label, size.width / 2, y + 3.5f.dp.toPx(), paint)
+        }
+        fun vLine(x: Float, label: String) {
+            drawLine(color, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), lw)
+            drawLine(color, androidx.compose.ui.geometry.Offset(x - tick, 0f), androidx.compose.ui.geometry.Offset(x + tick, 0f), lw)
+            drawLine(color, androidx.compose.ui.geometry.Offset(x - tick, size.height), androidx.compose.ui.geometry.Offset(x + tick, size.height), lw)
+            val nc = drawContext.canvas.nativeCanvas
+            nc.save(); nc.rotate(-90f, x, size.height / 2)
+            val tw = paint.measureText(label) + 8.dp.toPx()
+            nc.drawRect(x - tw / 2, size.height / 2 - 6.dp.toPx(), x + tw / 2, size.height / 2 + 6.dp.toPx(),
+                android.graphics.Paint().apply { this.color = 0xFFF4F6F8.toInt() })
+            nc.drawText(label, x, size.height / 2 + 3.5f.dp.toPx(), paint)
+            nc.restore()
+        }
+        hLine(-gap, "$pw px")
+        vLine(-gap, "$ph px")
+        vLine(size.width + gap, "${vn.hp.anhthe.engine.PhotoSpec.fmt(spec.heightMm)} mm")
+        hLine(size.height + gap, "${vn.hp.anhthe.engine.PhotoSpec.fmt(spec.widthMm)} mm")
+    }
+}
+
+private fun Color.toArgbCompat(): Int = android.graphics.Color.argb(
+    (alpha * 255).toInt(), (red * 255).toInt(), (green * 255).toInt(), (blue * 255).toInt()
+)
+
+/** Thanh trượt hai chiều có bong bóng số ở giữa (giống "Sửa chữa" của app gốc). */
+@Composable
+fun BubbleSlider(label: String, value: Float, range: ClosedFloatingPointRange<Float>, dark: Boolean = false, onChange: (Float) -> Unit) {
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            "$label ${value.toInt()}", color = Color.White, style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clip(RoundedCornerShape(12.dp)).background(if (value.toInt() != 0) Teal else Color(0xFF8A9199))
+                .padding(horizontal = 10.dp, vertical = 2.dp)
+        )
+        androidx.compose.material3.Slider(
+            value = value, onValueChange = { onChange(kotlin.math.round(it)) }, valueRange = range,
+            colors = androidx.compose.material3.SliderDefaults.colors(
+                inactiveTrackColor = if (dark) Color(0x44FFFFFF) else Color(0xFFD9DEE3)
+            )
+        )
+    }
+}

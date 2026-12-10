@@ -52,6 +52,8 @@ enum class Tool(val label: String) {
     Border("Khung"), Eraser("Bút tẩy"), Text("Chữ"), Ai("AI")
 }
 
+const val CONTEXT_MARGIN = 0.22f
+
 class MainVm(app: Application) : AndroidViewModel(app) {
     val prefs = Prefs(app)
     private val ctx get() = getApplication<Application>()
@@ -503,6 +505,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     private suspend fun renderAt(w: Int, fast: Boolean = false, forSave: Boolean = false): Bitmap? = renderLock.withLock {
         val s = src ?: return@withLock null
         val a = analysis ?: return@withLock null
+        // Màn Điều chỉnh: hiện cả ảnh gốc quanh khung (giống app gốc)
+        if (!forSave && rawMode && screen == Screen.Position) return@withLock Renderer.renderContext(s, a, params, w, CONTEXT_MARGIN)
         val p = if (rawMode || comparing || posMode == PosMode.Trim) params.copy(
             removeBg = posMode != PosMode.Trim && !rawMode && !comparing && params.removeBg,
             shirtId = null, smooth = 0f, whiten = 0f, brightness = 0f, contrast = 0f, saturation = 0f,
@@ -523,6 +527,15 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     private fun finalWidth(sp: PhotoSpec = spec) = sp.outWidth(prefs.dpi)
+
+    /** Hộp chọn DPI hiện khi bấm Lưu (giống app gốc). */
+    var askDpi by mutableStateOf(false)
+
+    fun saveWithDpi(dpi: Int) {
+        prefs.dpi = dpi
+        askDpi = false
+        save()
+    }
 
     fun save() {
         viewModelScope.launch {
