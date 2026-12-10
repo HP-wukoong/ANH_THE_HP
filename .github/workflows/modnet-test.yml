@@ -27,7 +27,7 @@ jobs:
       - name: Chạy thử
         run: |
           pip install -q onnxruntime pillow numpy scikit-image
-          python tools/modnet_test.py m/model.onnx m/model_quantized.onnx
+          python tools/modnet_test.py m/model.onnx m/model_fp16.onnx
       - name: Đưa kết quả lên release thử nghiệm
         env:
           GH_TOKEN: ${{ github.token }}
