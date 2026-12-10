@@ -7,6 +7,46 @@ import kotlin.math.min
 
 object Beauty {
 
+    /**
+     * Chỉnh tông: độ sáng, phơi sáng, tương phản, vùng tối, vùng sáng (đường cong 256 mức)
+     * và nhiệt độ màu (lệch kênh đỏ/xanh). Chỉ áp lên người, nền giữ đúng màu chuẩn.
+     */
+    fun tune(b: Bitmap, p: EditParams) {
+        if (p.brightness == 0f && p.exposure == 0f && p.contrast == 0f && p.shadows == 0f &&
+            p.highlights == 0f && p.temperature == 0f
+        ) return
+        val base = IntArray(256)
+        val ev = Math.pow(2.0, p.exposure * 1.2).toFloat()
+        val c = 1f + p.contrast * 0.6f
+        for (i in 0 until 256) {
+            var v = i / 255f
+            v *= ev
+            v += p.brightness * 0.18f
+            v = (v - 0.5f) * c + 0.5f
+            // Vùng tối / vùng sáng: nâng hạ phần dưới/trên của đường cong
+            val sh = (1f - v).coerceIn(0f, 1f)
+            v += p.shadows * 0.35f * sh * sh * v.coerceIn(0f, 1f) * 4f * 0.5f
+            val hl = v.coerceIn(0f, 1f)
+            v += p.highlights * 0.3f * hl * hl * (1f - hl) * 4f
+            base[i] = (v * 255f + 0.5f).toInt().coerceIn(0, 255)
+        }
+        val t = p.temperature * 28f
+        val lr = IntArray(256) { (base[it] + t).toInt().coerceIn(0, 255) }
+        val lg = IntArray(256) { (base[it] + t * 0.15f).toInt().coerceIn(0, 255) }
+        val lb = IntArray(256) { (base[it] - t).toInt().coerceIn(0, 255) }
+        val w = b.width
+        val h = b.height
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, 0, 0, w, h)
+        for (i in px.indices) {
+            val col = px[i]
+            if (col ushr 24 == 0) continue
+            px[i] = (col and 0xFF000000.toInt()) or (lr[(col shr 16) and 255] shl 16) or
+                (lg[(col shr 8) and 255] shl 8) or lb[col and 255]
+        }
+        b.setPixels(px, 0, w, 0, 0, w, h)
+    }
+
     /** Làm mịn da (giữ chi tiết mắt, môi, tóc) và làm sáng da. */
     fun skin(b: Bitmap, g: Geo, smooth: Float, whiten: Float) {
         if (smooth < 0.01f && whiten < 0.01f) return
@@ -48,8 +88,9 @@ object Beauty {
             var ng = cg + (bg - cg) * t
             var nb = cb + (bb - cb) * t
             if (whiten > 0f) {
-                val wt = whiten * 0.45f * skin
-                nr += (255 - nr) * wt; ng += (255 - ng) * wt; nb += (255 - nb) * wt
+                // Đường cong sáng da: nâng mạnh vùng trung tính, giữ vùng sáng không cháy
+                val wt = whiten * 0.9f * skin
+                nr += nr * (255 - nr) / 255f * wt; ng += ng * (255 - ng) / 255f * wt * 1.02f; nb += nb * (255 - nb) / 255f * wt * 1.05f
             }
             px[i] = (a shl 24) or (nr.toInt().coerceIn(0, 255) shl 16) or
                 (ng.toInt().coerceIn(0, 255) shl 8) or nb.toInt().coerceIn(0, 255)

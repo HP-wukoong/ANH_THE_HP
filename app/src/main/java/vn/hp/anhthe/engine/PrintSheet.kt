@@ -42,15 +42,23 @@ data class SheetOpts(
     val marginMm: Float = 4f,
     val cutLines: Boolean = true,
     val rotate: Boolean = false,
+    /** Dòng phân cách: đường kẻ mảnh xuyên tờ giữa các hàng/cột để cắt bằng thước */
+    val dividers: Boolean = false,
 )
 
+private fun inch(name: String, w: Float, h: Float) = Paper(name, w * 25.4f, h * 25.4f)
+
 val PAPERS = listOf(
-    Paper("10×15 (4R)", 102f, 152f),
-    Paper("13×18 (5R)", 127f, 178f),
-    Paper("A6", 105f, 148f),
-    Paper("A5", 148f, 210f),
+    inch("4R (10×15)", 4f, 6f),
+    inch("3R (9×13)", 3.5f, 5f),
+    inch("5R (13×18)", 5f, 7f),
+    inch("6R (15×20)", 6f, 8f),
+    inch("8R (20×25)", 8f, 10f),
+    inch("8R+ (20×30)", 8f, 12f),
+    inch("10R (25×30)", 10f, 12f),
     Paper("A4", 210f, 297f),
-    Paper("Letter", 215.9f, 279.4f),
+    Paper("A5", 148f, 210f),
+    Paper("A6", 105f, 148f),
 )
 
 class SheetLayout(val cells: List<RectF>, val maxCount: Int, val pw: Float, val ph: Float)
@@ -93,6 +101,16 @@ object PrintSheet {
                 c.drawBitmap(photo, null, r, p)
             }
             if (o.cutLines) c.drawRect(r.left - 0.05f, r.top - 0.05f, r.right + 0.05f, r.bottom + 0.05f, line)
+        }
+        if (o.dividers && l.cells.isNotEmpty()) {
+            val dp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = 0.15f; color = 0xFF9E9E9E.toInt()
+                pathEffect = android.graphics.DashPathEffect(floatArrayOf(1.2f, 0.8f), 0f)
+            }
+            val xs = l.cells.flatMap { listOf(it.left, it.right) }.distinct().sorted()
+            val ys = l.cells.flatMap { listOf(it.top, it.bottom) }.distinct().sorted()
+            xs.forEach { x -> c.drawLine(x, 0f, x, l.ph, dp) }
+            ys.forEach { y -> c.drawLine(0f, y, l.pw, y, dp) }
         }
     }
 

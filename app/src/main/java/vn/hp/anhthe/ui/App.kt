@@ -59,6 +59,7 @@ fun App(vm: MainVm) {
             Screen.Works -> WorksScreen(vm)
             Screen.Camera -> CameraScreen(vm)
             Screen.Sizes -> SizesScreen(vm)
+            Screen.Position -> PositionScreen(vm)
             Screen.Editor -> EditorScreen(vm)
             Screen.Saved -> SavedScreen(vm)
             Screen.Print -> PrintScreen(vm)

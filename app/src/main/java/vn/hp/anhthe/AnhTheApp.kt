@@ -7,5 +7,6 @@ class AnhTheApp : Application() {
     override fun onCreate() {
         super.onCreate()
         ErrorLog.install(this)
+        vn.hp.anhthe.engine.Specs.init(this)
     }
 }

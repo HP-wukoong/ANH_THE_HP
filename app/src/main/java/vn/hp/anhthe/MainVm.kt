@@ -41,11 +41,14 @@ import vn.hp.anhthe.engine.Works
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-enum class Screen { Home, Works, Camera, Sizes, Editor, Saved, Print, Settings, WorkView }
+enum class Screen { Home, Works, Camera, Sizes, Position, Editor, Saved, Print, Settings, WorkView }
+
+/** Bước Căn vị trí dẫn tới đâu: trình sửa, hay cắt-lưu luôn (công cụ Cắt). */
+enum class PosMode { Edit, Trim }
 
 enum class Tool(val label: String) {
-    Adjust("Điều chỉnh"), Background("Nền"), Beauty("Làm đẹp"), Clothes("Thay đồ"),
-    Eraser("Bút tẩy"), Border("Viền"), Text("Chữ"), Ai("AI")
+    Adjust("Điều chỉnh"), Background("Nền"), Clothes("Thay đồ"), Beauty("Làm đẹp"),
+    Border("Khung"), Eraser("Bút tẩy"), Text("Chữ"), Ai("AI")
 }
 
 class MainVm(app: Application) : AndroidViewModel(app) {
@@ -75,6 +78,13 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     var aiApplied by mutableStateOf(false)
         private set
     var tool by mutableStateOf<Tool?>(null)
+    var posMode by mutableStateOf(PosMode.Edit)
+    /** Đang ở bước căn vị trí / đang giữ nút So sánh: xem ảnh gốc chưa xử lý. */
+    var rawMode by mutableStateOf(false)
+        private set
+    var comparing by mutableStateOf(false)
+        private set
+    private var nextTool: Tool? = null
     var eraseMode by mutableStateOf(true)
     var brushSize by mutableStateOf(0.06f)
     var works by mutableStateOf(Works.list(app))
@@ -175,14 +185,19 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun openSizes(from: Screen, query: String = "") { sizesFrom = from; sizesQuery = query; screen = Screen.Sizes }
+    var openCustom by mutableStateOf(false)
+
+    fun openSizes(from: Screen, query: String = "", custom: Boolean = false) {
+        sizesFrom = from; sizesQuery = query; openCustom = custom; screen = Screen.Sizes
+    }
 
     fun pickSpec(s: PhotoSpec, thenCamera: Boolean = false, stay: Boolean = false) {
         spec = s
         prefs.specId = s.id
         recentSpecs = (listOf(s.id) + recentSpecs.filter { it != s.id }).take(8)
         prefs.recentSpecs = recentSpecs
-        params = params.copy(spec = s)
+        // Mỗi cỡ có màu nền chuẩn riêng (giống app gốc)
+        params = params.copy(spec = s, bgColor = s.bg, bgColor2 = 0)
         requestPreview()
         when {
             thenCamera -> screen = Screen.Camera
@@ -210,7 +225,8 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     // ---------- Ảnh nguồn ----------
 
     /** Từ hộp công cụ: chọn ảnh rồi mở thẳng công cụ tương ứng. */
-    fun loadImage(uri: Uri, openTool: Tool? = null) {
+    fun loadImage(uri: Uri, openTool: Tool? = null, mode: PosMode = PosMode.Edit) {
+        posMode = mode
         viewModelScope.launch {
             busy = "Đang nhận diện khuôn mặt và tách nền…"
             try {
@@ -225,6 +241,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     }
 
     fun onCaptured(b: Bitmap) {
+        posMode = PosMode.Edit
         viewModelScope.launch {
             busy = "Đang xử lý ảnh vừa chụp…"
             try {
@@ -245,15 +262,60 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             spec = spec, zoom = 1f, rotate = 0f, dx = 0f, dy = 0f, text = "",
             removeBg = analysis?.mask != null
         )
-        tool = openTool
+        tool = null
+        nextTool = openTool
+        rawMode = true
+        screen = Screen.Position
+        requestPreview()
+    }
+
+    /** Từ bước Căn vị trí sang trình sửa (hoặc lưu luôn nếu là công cụ Cắt). */
+    fun positionNext() {
+        rawMode = false
+        if (posMode == PosMode.Trim) { save(); return }
+        tool = nextTool
         screen = Screen.Editor
         requestPreview()
     }
 
+    fun backToPosition() {
+        rawMode = true
+        tool = null
+        screen = Screen.Position
+        requestPreview()
+    }
+
+    fun setCompare(on: Boolean) {
+        if (comparing == on) return
+        comparing = on
+        requestPreview(0)
+    }
+
+    /** Phản chiếu ngang hoặc xoay 90° ảnh nguồn rồi phân tích lại. */
+    fun transformSource(mirror: Boolean) {
+        val s = src ?: return
+        viewModelScope.launch {
+            busy = if (mirror) "Đang phản chiếu…" else "Đang xoay…"
+            try {
+                val m = android.graphics.Matrix().apply { if (mirror) postScale(-1f, 1f) else postRotate(90f) }
+                val b = withContext(Dispatchers.Default) { Bitmap.createBitmap(s, 0, 0, s.width, s.height, m, true) }
+                original = b
+                setSource(ImageIO.ensureArgb(b))
+                params = params.copy(zoom = 1f, rotate = 0f, dx = 0f, dy = 0f)
+                requestPreview()
+            } catch (e: Exception) {
+                fail("Lỗi xoay ảnh", e)
+            } finally {
+                busy = null
+            }
+        }
+    }
+
     private suspend fun setSource(b: Bitmap) {
         b.setHasMipMap(true)
-        val a = withContext(Dispatchers.Default) { Analyzer.analyze(b) }
+        val a = withContext(Dispatchers.Default) { Analyzer.analyze(ctx, b) }
         renderLock.withLock {
+            Renderer.matte = a.matte
             src = b
             analysis = a
             maskOrig = a.mask?.copyOf()
@@ -396,7 +458,13 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     private suspend fun renderAt(w: Int): Bitmap? = renderLock.withLock {
         val s = src ?: return@withLock null
         val a = analysis ?: return@withLock null
-        val p = params
+        val p = if (rawMode || comparing || posMode == PosMode.Trim) params.copy(
+            removeBg = posMode != PosMode.Trim && !rawMode && !comparing && params.removeBg,
+            shirtId = null, smooth = 0f, whiten = 0f, brightness = 0f, contrast = 0f, saturation = 0f,
+            exposure = 0f, temperature = 0f, shadows = 0f, highlights = 0f,
+            sharpen = if (posMode == PosMode.Trim && !rawMode) params.sharpen else 0f,
+            border = false, text = ""
+        ) else params
         val c = if (p.removeBg && a.mask != null) {
             if (cut == null || cutEdge != p.edge) {
                 cut = Renderer.cutout(s, a.mask, p.edge)
@@ -408,7 +476,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         Renderer.render(s, c, a, p, w, shirt)
     }
 
-    private fun finalWidth(sp: PhotoSpec = spec) = (sp.widthMm / 25.4f * prefs.dpi).roundToInt()
+    private fun finalWidth(sp: PhotoSpec = spec) = sp.outWidth(prefs.dpi)
 
     fun save() {
         viewModelScope.launch {

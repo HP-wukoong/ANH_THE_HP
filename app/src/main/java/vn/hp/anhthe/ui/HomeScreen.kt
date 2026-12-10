@@ -33,6 +33,9 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Crop
+import androidx.compose.material.icons.filled.Straighten
+import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -76,6 +79,8 @@ fun HomeScreen(vm: MainVm) {
     val pickForAi = rememberGalleryPicker { vm.loadImage(it, Tool.Ai) }
     val pickForPrint = rememberGalleryPicker { vm.openPrintImage(it) }
     val pickPlain = rememberGalleryPicker { vm.loadImage(it, null) }
+    val pickTrim = rememberGalleryPicker { vm.loadImage(it, null, vn.hp.anhthe.PosMode.Trim) }
+    val pickForText = rememberGalleryPicker { vm.loadImage(it, Tool.Text) }
 
     Scaffold(containerColor = PageBg, bottomBar = { BottomNav(vm) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize()) {
@@ -96,24 +101,45 @@ fun HomeScreen(vm: MainVm) {
                     }
                 }
             }
-            // Hộp công cụ
+            // Nút lớn "ẢNH MỚI" + Hộp công cụ (giống app gốc)
+            item {
+                Row(
+                    Modifier.fillMaxWidth().padding(16.dp, 8.dp).height(88.dp).sakuga(FxKind.Impact, "BẮT ĐẦU!")
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Teal, Color(0xFF3DDC97))))
+                        .clickable { vm.go(Screen.Camera) }.padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("ẢNH MỚI", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                        Text("Tạo ảnh định danh · ${vm.spec.name}", color = Color.White.copy(alpha = 0.9f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Icon(Icons.Default.PhotoCamera, null, Modifier.size(40.dp), tint = Color.White)
+                }
+            }
             item {
                 Card(
-                    Modifier.fillMaxWidth().padding(16.dp, 8.dp),
+                    Modifier.fillMaxWidth().padding(16.dp, 4.dp),
                     shape = CardShape, colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
                     Column(Modifier.padding(vertical = 8.dp)) {
+                        Text("Hộp công cụ", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                         Row(Modifier.fillMaxWidth()) {
-                            ToolCircle(Icons.Default.PhotoCamera, "Chụp ảnh thẻ", Teal, Modifier.weight(1f)) { vm.go(Screen.Camera) }
-                            ToolCircle(Icons.Default.PhotoLibrary, "Từ Album", Color(0xFF3D7BF7), Modifier.weight(1f)) { pickPlain() }
+                            ToolCircle(Icons.Default.Crop, "Cắt", Teal, Modifier.weight(1f)) { pickTrim() }
+                            ToolCircle(Icons.Default.Face, "Làm đẹp", Color(0xFFEC407A), Modifier.weight(1f)) { pickForBeauty() }
                             ToolCircle(Icons.Default.FormatColorFill, "Đổi nền", Color(0xFFE8613C), Modifier.weight(1f)) { pickForBg() }
+                            ToolCircle(Icons.Default.AutoFixHigh, "Cải thiện", Color(0xFFF4A300), Modifier.weight(1f)) { pickForAi() }
+                        }
+                        Row(Modifier.fillMaxWidth()) {
+                            ToolCircle(Icons.Default.Straighten, "Tùy chỉnh", Color(0xFF5C6BC0), Modifier.weight(1f)) { vm.openSizes(Screen.Home, custom = true) }
+                            ToolCircle(Icons.Default.AutoAwesome, "Xưởng AI", Color(0xFF8E24AA), Modifier.weight(1f)) { pickForAi() }
+                            ToolCircle(Icons.Default.TextFields, "Chú thích", Color(0xFF3D7BF7), Modifier.weight(1f)) { pickForText() }
                             ToolCircle(Icons.Default.Checkroom, "Thay đồ", Color(0xFF7E57C2), Modifier.weight(1f)) { pickForClothes() }
                         }
                         Row(Modifier.fillMaxWidth()) {
-                            ToolCircle(Icons.Default.Face, "Làm đẹp", Color(0xFFEC407A), Modifier.weight(1f)) { pickForBeauty() }
-                            ToolCircle(Icons.Default.Print, "In ảnh", Color(0xFF26A69A), Modifier.weight(1f)) { pickForPrint() }
-                            ToolCircle(Icons.Default.AutoAwesome, "AI làm nét", Color(0xFFF4A300), Modifier.weight(1f)) { pickForAi() }
-                            ToolCircle(Icons.Default.AutoFixHigh, "Tất cả cỡ", Color(0xFF5C6BC0), Modifier.weight(1f)) { vm.openSizes(Screen.Home) }
+                            ToolCircle(Icons.Default.PhotoLibrary, "Từ Album", Color(0xFF26A69A), Modifier.weight(1f)) { pickPlain() }
+                            ToolCircle(Icons.Default.Print, "In ảnh", Color(0xFF607D8B), Modifier.weight(1f)) { pickForPrint() }
+                            Spacer(Modifier.weight(2f))
                         }
                     }
                 }
@@ -124,9 +150,8 @@ fun HomeScreen(vm: MainVm) {
                     Text("Định dạng thông thường", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     TextButton(onClick = { vm.openSizes(Screen.Home) }) { Text("Tất cả") }
                 }
-                val common = (vm.recentSpecs.mapNotNull { Specs.find(it, vm.customSpecs) } +
-                    Specs.builtIn.filter { it.group == Specs.COMMON } + Specs.builtIn.filter { it.group == Specs.PASSPORT }.take(2))
-                    .distinctBy { it.id }.take(10)
+                val common = (vm.recentSpecs.mapNotNull { Specs.find(it, vm.customSpecs) } + Specs.home)
+                    .distinctBy { it.id }.take(16)
                 LazyRow(contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     items(common, key = { it.id }) { s -> SpecCard(s, s.id == vm.spec.id) { vm.pickSpec(s, thenCamera = true) } }
                 }

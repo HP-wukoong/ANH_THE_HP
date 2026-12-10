@@ -68,7 +68,7 @@ fun SettingsScreen(vm: MainVm) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("Độ phân giải ảnh lưu")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(300, 600).forEach { d ->
+                        listOf(300, 350, 400, 600).forEach { d ->
                             FilterChip(selected = dpi == d, onClick = { dpi = d; vm.prefs.dpi = d }, label = { Text("$d DPI") })
                         }
                     }

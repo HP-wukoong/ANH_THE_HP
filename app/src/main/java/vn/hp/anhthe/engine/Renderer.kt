@@ -35,6 +35,10 @@ data class EditParams(
     val contrast: Float = 0f,
     val saturation: Float = 0f,
     val sharpen: Float = 0.3f,
+    val exposure: Float = 0f,
+    val temperature: Float = 0f,
+    val shadows: Float = 0f,
+    val highlights: Float = 0f,
     val border: Boolean = false,
     val borderColor: Int = 0xFF1565C0.toInt(),
     val borderMm: Float = 0.5f,
@@ -76,8 +80,10 @@ object Renderer {
         return (t * t * (3f - 2f * t) * 255f + 0.5f).toInt()
     }
 
-    private fun lo(edge: Float) = 0.25f + edge * 0.2f
-    private const val SPAN = 0.5f
+    // Mặt nạ alpha mềm (MODNet) giữ gần tuyến tính để tóc tự nhiên; mặt nạ ML Kit thì làm gắt hơn.
+    var matte = false
+    private fun lo(edge: Float) = if (matte) 0.04f + edge * 0.3f else 0.25f + edge * 0.2f
+    private val SPAN get() = if (matte) 0.86f else 0.5f
 
     /** Ảnh người với kênh alpha từ mặt nạ. */
     fun cutout(src: Bitmap, mask: FloatArray, edge: Float): Bitmap {
@@ -109,22 +115,8 @@ object Renderer {
     }
 
     private fun colorMatrix(p: EditParams): ColorMatrix? {
-        if (p.brightness == 0f && p.contrast == 0f && p.saturation == 0f) return null
-        val cm = ColorMatrix()
-        cm.setSaturation(1f + p.saturation)
-        val c = 1f + p.contrast * 0.5f
-        val off = 128f * (1f - c) + p.brightness * 45f
-        cm.postConcat(
-            ColorMatrix(
-                floatArrayOf(
-                    c, 0f, 0f, 0f, off,
-                    0f, c, 0f, 0f, off,
-                    0f, 0f, c, 0f, off,
-                    0f, 0f, 0f, 1f, 0f,
-                )
-            )
-        )
-        return cm
+        if (p.saturation == 0f) return null
+        return ColorMatrix().apply { setSaturation(1f + p.saturation) }
     }
 
     fun outHeight(spec: PhotoSpec, w: Int) = (w * spec.heightMm / spec.widthMm).roundToInt()
@@ -144,6 +136,7 @@ object Renderer {
 
         val person = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(person).drawBitmap(if (p.removeBg && cut != null) cut else src, g.matrix, paint)
+        Beauty.tune(person, p)
         Beauty.skin(person, g, p.smooth, p.whiten)
 
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

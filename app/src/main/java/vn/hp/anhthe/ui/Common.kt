@@ -28,6 +28,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -124,9 +129,9 @@ fun ToolCircle(icon: ImageVector, label: String, tint: Color, modifier: Modifier
 fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        FilledTonalIconButton(onClick = onMinus, modifier = Modifier.sakuga()) { Icon(Icons.Default.Remove, "Giảm") }
+        RepeatButton(Icons.Default.Remove, "Giảm", onMinus)
         Text(value, Modifier.width(72.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.sakuga()) { Icon(Icons.Default.Add, "Tăng") }
+        RepeatButton(Icons.Default.Add, "Tăng", onPlus)
     }
 }
 
@@ -145,3 +150,27 @@ val Spacing = Arrangement.spacedBy(12.dp)
 
 @Composable
 fun BackTo(vm: vn.hp.anhthe.MainVm, s: vn.hp.anhthe.Screen) = androidx.activity.compose.BackHandler { vm.go(s) }
+
+/** Nút nhấn giữ để lặp nhanh (giống "nhấn và giữ − hoặc +" của app gốc). */
+@Composable
+fun RepeatButton(icon: ImageVector, desc: String, action: () -> Unit) {
+    val latest = androidx.compose.runtime.rememberUpdatedState(action)
+    Box(
+        Modifier.size(44.dp).sakuga().clip(CircleShape).background(Color(0xFFE3F4EF))
+            .pointerInput(Unit) {
+                kotlinx.coroutines.coroutineScope {
+                    awaitEachGesture {
+                        awaitFirstDown()
+                        latest.value()
+                        val job = launch {
+                            kotlinx.coroutines.delay(420)
+                            while (true) { latest.value(); kotlinx.coroutines.delay(70) }
+                        }
+                        waitForUpOrCancellation()
+                        job.cancel()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) { Icon(icon, desc, tint = TealDark) }
+}

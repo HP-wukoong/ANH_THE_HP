@@ -186,6 +186,11 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
     var viewW by remember { mutableStateOf(1f) }
     var viewH by remember { mutableStateOf(1f) }
     val flashAnim = remember { Animatable(0f) }
+    var timer by remember { mutableStateOf(0) }      // 0 / 3 / 5 / 10 giây
+    var countdown by remember { mutableStateOf(0) }
+    var grid by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(true) }
+    var screenFlash by remember { mutableStateOf(false) }
 
     val executor = remember { Executors.newSingleThreadExecutor() }
     val previewView = remember {
@@ -224,13 +229,12 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
             .build()
     }
 
-    fun capture() {
-        if (capturing) return
-        capturing = true
+    fun doCapture() {
         scope.launch { flashAnim.snapTo(0.9f); flashAnim.animateTo(0f, tween(350)) }
         imageCapture.flashMode = if (flash && back) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
         imageCapture.takePicture(executor, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
+                ContextCompat.getMainExecutor(ctx).execute { screenFlash = false }
                 val rot = image.imageInfo.rotationDegrees
                 var bmp: Bitmap = image.toBitmap()
                 image.close()
@@ -248,11 +252,24 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
 
             override fun onError(exception: ImageCaptureException) {
                 ContextCompat.getMainExecutor(ctx).execute {
+                    screenFlash = false
                     capturing = false
                     vm.fail("Chụp lỗi", exception)
                 }
             }
         })
+    }
+
+    /** Chụp: đếm ngược nếu bật hẹn giờ; camera trước + flash thì chớp màn hình trắng để rọi sáng mặt. */
+    fun capture() {
+        if (capturing) return
+        capturing = true
+        scope.launch {
+            for (i in timer downTo 1) { countdown = i; kotlinx.coroutines.delay(1000) }
+            countdown = 0
+            if (flash && !back) { screenFlash = true; kotlinx.coroutines.delay(350) }
+            doCapture()
+        }
     }
 
     DisposableEffect(back, spec.id) {
@@ -300,7 +317,19 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
             factory = { previewView },
             modifier = Modifier.fillMaxSize().onSizeChanged { viewW = it.width.toFloat(); viewH = it.height.toFloat() }
         )
-        GuideOverlay(spec, good)
+        if (showGuide) GuideOverlay(spec, good)
+        if (grid) Canvas(Modifier.fillMaxSize()) {
+            val c = Color(0x66FFFFFF)
+            for (i in 1..2) {
+                drawLine(c, Offset(size.width * i / 3, 0f), Offset(size.width * i / 3, size.height), 1.5f)
+                drawLine(c, Offset(0f, size.height * i / 3), Offset(size.width, size.height * i / 3), 1.5f)
+            }
+        }
+        if (countdown > 0) Text(
+            "$countdown", color = Color.White, fontWeight = FontWeight.Black,
+            style = MaterialTheme.typography.displayLarge, modifier = Modifier.align(Alignment.Center)
+        )
+        if (screenFlash) Box(Modifier.fillMaxSize().background(Color.White))
         Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flashAnim.value)))
 
         // Thanh trên
@@ -320,6 +349,18 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { showHelp = true }) { Icon(Icons.AutoMirrored.Filled.HelpOutline, "Hướng dẫn", tint = Color.White) }
+        }
+        // Hàng công cụ phụ: hẹn giờ, lưới, khung hướng dẫn
+        Row(
+            Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 60.dp)
+                .clip(RoundedCornerShape(20.dp)).background(Color(0x55000000)).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = { timer = when (timer) { 0 -> 3; 3 -> 5; 5 -> 10; else -> 0 } }) {
+                Text(if (timer == 0) "⏱ Tắt" else "⏱ ${timer}s", color = if (timer > 0) Teal else Color.White)
+            }
+            TextButton(onClick = { grid = !grid }) { Text("▦ Lưới", color = if (grid) Teal else Color.White) }
+            TextButton(onClick = { showGuide = !showGuide }) { Text("◯ Khung", color = if (showGuide) Teal else Color.White) }
         }
 
         Column(
@@ -349,7 +390,7 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.SpaceEvenly) {
                     RoundIcon(if (flash) Icons.Default.FlashOn else Icons.Default.FlashOff, "Đèn") {
                         flash = !flash
-                        if (!back && flash) vm.toast = "Camera trước không có đèn – hãy đứng nơi đủ sáng"
+                        if (!back && flash) vm.toast = "Camera trước: màn hình sẽ chớp trắng để rọi sáng khi chụp"
                     }
                     RoundIcon(Icons.Default.Cameraswitch, "Đổi camera") { back = !back; vm.prefs.backCamera = back }
                 }

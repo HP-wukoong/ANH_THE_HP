@@ -78,4 +78,6 @@ dependencies {
     // ML Kit bản "bundled": chạy offline, không cần Google Play Services
     implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     implementation("com.google.mlkit:face-detection:16.1.7")
+    // ONNX Runtime chạy model MODNet tách nền
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 }

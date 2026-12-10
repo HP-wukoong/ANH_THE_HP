@@ -33,6 +33,8 @@ class Analysis(
     val headH: Float,
     /** Độ tin cậy "là người" cho từng điểm ảnh (0..1), cỡ w*h. Có thể bị sửa bằng cọ. */
     val mask: FloatArray?,
+    /** true = mặt nạ là alpha mềm từ MODNet (giữ tóc); false = mặt nạ ML Kit */
+    val matte: Boolean = false,
 )
 
 object Analyzer {
@@ -52,12 +54,16 @@ object Analyzer {
         )
     }
 
-    suspend fun analyze(bmp: Bitmap): Analysis = coroutineScope {
+    suspend fun analyze(ctx: android.content.Context, bmp: Bitmap): Analysis = coroutineScope {
         val img = InputImage.fromBitmap(bmp, 0)
         val facesJob = async { runCatching { faceDetector.process(img).await() }.getOrNull() }
-        val maskJob = async { runCatching { mask(bmp, img) }.getOrNull() }
+        val matteJob = async { Modnet.matte(ctx, bmp) }
         val faces = facesJob.await()
-        val mask = maskJob.await()?.let { m -> runCatching { MaskTools.refine(bmp, m) }.getOrDefault(m) }
+        var matte = true
+        val mask = matteJob.await() ?: run {
+            matte = false
+            runCatching { mask(bmp, img) }.getOrNull()?.let { m -> runCatching { MaskTools.refine(bmp, m) }.getOrDefault(m) }
+        }
         val w = bmp.width
         val h = bmp.height
         val f = faces?.maxByOrNull { it.boundingBox.width() * it.boundingBox.height() }
@@ -65,7 +71,7 @@ object Analyzer {
             val headH = h * 0.42f
             return@coroutineScope Analysis(
                 w, h, false, w / 2f, h * 0.38f, 0f, w * 0.32f,
-                crownOff = -headH * 0.55f, headH = headH, mask = mask
+                crownOff = -headH * 0.55f, headH = headH, mask = mask, matte = matte
             )
         }
         val box = f.boundingBox
@@ -92,7 +98,7 @@ object Analyzer {
         }
         Analysis(
             w, h, true, cx, cy, roll, box.width().toFloat(),
-            crownOff = chinOff - headH, headH = headH, mask = mask
+            crownOff = chinOff - headH, headH = headH, mask = mask, matte = matte
         )
     }
 

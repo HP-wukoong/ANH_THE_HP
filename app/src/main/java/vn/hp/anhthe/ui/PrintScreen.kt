@@ -87,8 +87,8 @@ fun PrintScreen(vm: MainVm) {
                 )
                 Stepper(
                     "Khoảng cách", mm(o.gapMm),
-                    onMinus = { vm.updateSheet { it.copy(gapMm = (it.gapMm - 0.5f).coerceAtLeast(0f)) } },
-                    onPlus = { vm.updateSheet { it.copy(gapMm = (it.gapMm + 0.5f).coerceAtMost(10f)) } }
+                    onMinus = { vm.updateSheet { it.copy(gapMm = (it.gapMm - 0.1f).coerceAtLeast(0f)) } },
+                    onPlus = { vm.updateSheet { it.copy(gapMm = (it.gapMm + 0.1f).coerceAtMost(15f)) } }
                 )
                 Stepper(
                     "Lề giấy", mm(o.marginMm),
@@ -96,6 +96,7 @@ fun PrintScreen(vm: MainVm) {
                     onPlus = { vm.updateSheet { it.copy(marginMm = (it.marginMm + 1f).coerceAtMost(20f)) } }
                 )
                 SwitchRow("Đường cắt", o.cutLines, "Viền xám mảnh quanh mỗi ảnh để dễ cắt") { v -> vm.updateSheet { it.copy(cutLines = v) } }
+                SwitchRow("Dòng phân cách", o.dividers, "Kẻ đường mảnh xuyên tờ để cắt bằng thước") { v -> vm.updateSheet { it.copy(dividers = v) } }
                 SwitchRow("Xoay ngang ảnh", o.rotate, "Thử bật nếu xếp được nhiều ảnh hơn") { v -> vm.updateSheet { it.copy(rotate = v) } }
                 Spacer(Modifier.height(8.dp))
                 Button(onClick = { vm.printSheet() }, modifier = Modifier.fillMaxWidth().sakuga(FxKind.Impact, "IN!")) {
@@ -103,6 +104,7 @@ fun PrintScreen(vm: MainVm) {
                     Spacer(Modifier.width(8.dp))
                     Text("In ngay")
                 }
+                Text("Mẹo: nhấn và giữ − hoặc + để chỉnh nhanh.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(
                     "Trong hộp thoại in: chọn đúng khổ giấy và tắt \"Vừa trang\"/\"Fit to page\" để in đúng kích thước thật.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -24,6 +24,13 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Tải model MODNet (tách nền, Apache-2.0)
+        run: |
+          mkdir -p app/src/main/assets/models
+          curl -fsSL --retry 3 -o app/src/main/assets/models/modnet.onnx \
+            "https://huggingface.co/Xenova/modnet/resolve/main/onnx/model_fp16.onnx"
+          ls -la app/src/main/assets/models
+
       - name: Khoá ký APK
         env:
           KS: ${{ secrets.KEYSTORE_B64 }}

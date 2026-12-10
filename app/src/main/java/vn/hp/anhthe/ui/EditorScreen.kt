@@ -15,6 +15,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
@@ -101,21 +106,27 @@ import vn.hp.anhthe.engine.Shirt
 import vn.hp.anhthe.engine.Shirts
 
 private val BG_COLORS = listOf(
+    "Xanh" to 0xFF428EDA.toInt(),
     "Trắng" to 0xFFFFFFFF.toInt(),
-    "Xanh" to 0xFF2D7FE0.toInt(),
-    "Xanh nhạt" to 0xFF9CCBF2.toInt(),
-    "Xanh đậm" to 0xFF0D47A1.toInt(),
-    "Xám nhạt" to 0xFFE4E6E9.toInt(),
-    "Xám" to 0xFFB9BDC2.toInt(),
-    "Kem" to 0xFFF3EEE3.toInt(),
-    "Đỏ" to 0xFFD32F2F.toInt(),
+    "Đỏ" to 0xFFFD0100.toInt(),
+    "Xám nhạt" to 0xFFF3F3F3.toInt(),
+    "Xám" to 0xFFC0C0C0.toInt(),
+    "Xanh tím" to 0xFF1F527D.toInt(),
 )
 private val GRADIENTS = listOf(
-    Triple("Xanh trời", 0xFF2D7FE0.toInt(), 0xFFA9D2F7.toInt()),
-    Triple("Xám studio", 0xFF8E959C.toInt(), 0xFFE9ECEF.toInt()),
-    Triple("Trắng xám", 0xFFFFFFFF.toInt(), 0xFFD5D9DD.toInt()),
-    Triple("Xanh ngọc", 0xFF1D9A8A.toInt(), 0xFFB9EDE2.toInt()),
-    Triple("Đỏ hồng", 0xFFC62828.toInt(), 0xFFF6B5B5.toInt()),
+    Triple("Xanh trời", 0xFF67B6EF.toInt(), 0xFFC9E8FA.toInt()),
+    Triple("Xám", 0xFFA3AABC.toInt(), 0xFF646B7D.toInt()),
+    Triple("Đỏ rượu", 0xFF940111.toInt(), 0xFF9C2133.toInt()),
+    Triple("Xanh hoàng gia", 0xFF3955C0.toInt(), 0xFF4564DB.toInt()),
+    Triple("Xanh xám", 0xFF9FC1DF.toInt(), 0xFFB3C4D3.toInt()),
+    Triple("Nâu be", 0xFFBDA899.toInt(), 0xFFD9BDA7.toInt()),
+)
+private val ADV_COLORS = listOf(
+    "Đào" to 0xFFEDC3AD.toInt(),
+    "Vàng kem" to 0xFFFBF2B9.toInt(),
+    "Xanh bạc hà" to 0xFFC8E6E6.toInt(),
+    "Xanh phấn" to 0xFFD4E2FF.toInt(),
+    "Tím phấn" to 0xFFE4D7F1.toInt(),
 )
 private val TEXT_COLORS = listOf(0xFF000000.toInt(), 0xFFFFFFFF.toInt(), 0xFF0D47A1.toInt(), 0xFFC62828.toInt())
 private val BORDER_COLORS = listOf(0xFF1565C0.toInt(), 0xFF000000.toInt(), 0xFFD32F2F.toInt(), 0xFF2E7D32.toInt(), 0xFF9E9E9E.toInt())
@@ -220,6 +231,29 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
     var cursor by remember { mutableStateOf<Offset?>(null) }
     val erasing = vm.tool == Tool.Eraser
     Box(modifier.padding(20.dp), contentAlignment = Alignment.Center) {
+        // Nút So sánh (giữ để xem ảnh gốc) và Bút tẩy, góc phải như app gốc
+        Column(Modifier.align(Alignment.TopEnd).padding(top = 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                Modifier.size(40.dp).clip(CircleShape).background(Color.White)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown()
+                            vm.setCompare(true)
+                            waitForUpOrCancellation()
+                            vm.setCompare(false)
+                        }
+                    },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.Compare, "Giữ để so sánh", tint = Color(0xFF5F6368)) }
+            Box(
+                Modifier.size(40.dp).sakuga().clip(CircleShape).background(if (erasing) Teal else Color.White)
+                    .clickable {
+                        vm.tool = if (erasing) null else Tool.Eraser
+                        if (!vm.params.removeBg) vm.update { it.copy(removeBg = true) }
+                    },
+                contentAlignment = Alignment.Center
+            ) { Icon(Icons.Default.AutoFixNormal, "Bút tẩy", tint = if (erasing) Color.White else Color(0xFF5F6368)) }
+        }
         val ratio = vm.spec.widthMm / vm.spec.heightMm
         Box(
             Modifier.aspectRatio(ratio, matchHeightConstraintsFirst = true)
@@ -263,6 +297,11 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
                 }
             }
             val cur = cursor
+            if (vm.comparing) Text(
+                "Ảnh gốc", color = Color.White,
+                modifier = Modifier.align(Alignment.TopCenter).padding(6.dp).clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x99000000)).padding(horizontal = 8.dp, vertical = 2.dp)
+            )
             if (erasing && cur != null) {
                 Canvas(Modifier.fillMaxSize()) {
                     val r = vm.brushSize * size.width
@@ -276,8 +315,56 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
 
 // ---------------- Bảng công cụ ----------------
 
+private enum class Tune(val label: String) {
+    Brightness("Độ sáng"), Exposure("Độ phơi sáng"), Contrast("Độ tương phản"), Saturation("Độ bão hòa"),
+    Sharpen("Độ sắc nét"), Temperature("Nhiệt độ màu"), Shadows("Bóng"), Highlights("Vùng sáng")
+}
+
+private fun tuneValue(p: vn.hp.anhthe.engine.EditParams, t: Tune) = when (t) {
+    Tune.Brightness -> p.brightness; Tune.Exposure -> p.exposure; Tune.Contrast -> p.contrast
+    Tune.Saturation -> p.saturation; Tune.Sharpen -> p.sharpen; Tune.Temperature -> p.temperature
+    Tune.Shadows -> p.shadows; Tune.Highlights -> p.highlights
+}
+
+private fun withTune(p: vn.hp.anhthe.engine.EditParams, t: Tune, v: Float) = when (t) {
+    Tune.Brightness -> p.copy(brightness = v); Tune.Exposure -> p.copy(exposure = v); Tune.Contrast -> p.copy(contrast = v)
+    Tune.Saturation -> p.copy(saturation = v); Tune.Sharpen -> p.copy(sharpen = v); Tune.Temperature -> p.copy(temperature = v)
+    Tune.Shadows -> p.copy(shadows = v); Tune.Highlights -> p.copy(highlights = v)
+}
+
+/** Tab Điều chỉnh giống app gốc: hàng mục chỉnh + một thanh trượt hai chiều. */
 @Composable
 private fun AdjustPanel(vm: MainVm) {
+    var sel by remember { mutableStateOf(Tune.Brightness) }
+    val p = vm.params
+    val v = tuneValue(p, sel)
+    val range = if (sel == Tune.Sharpen) 0f..1f else -1f..1f
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(sel.label, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        Text(signedPct(v), color = Teal)
+        IconButton(onClick = { vm.update { withTune(it, sel, if (sel == Tune.Sharpen) 0.3f else 0f) } }) {
+            Icon(androidx.compose.material.icons.Icons.Default.Refresh, "Đặt lại")
+        }
+    }
+    androidx.compose.material3.Slider(value = v, onValueChange = { nv -> vm.update { withTune(it, sel, nv) } }, valueRange = range)
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Tune.entries.forEach { t ->
+            val changed = tuneValue(p, t) != (if (t == Tune.Sharpen) 0.3f else 0f)
+            FilterChip(
+                selected = sel == t, onClick = { sel = t },
+                label = { Text(t.label + if (changed) " •" else "") },
+                modifier = Modifier.sakuga()
+            )
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        OutlinedButton(onClick = { vm.backToPosition() }) { Text("Căn lại vị trí") }
+        OutlinedButton(onClick = { vm.showGuides = !vm.showGuides }) { Text(if (vm.showGuides) "Ẩn đường căn" else "Hiện đường căn") }
+    }
+}
+
+@Composable
+private fun OldAdjustPanel(vm: MainVm) {
     val p = vm.params
     Text(
         "Dùng 2 ngón tay trên ảnh để kéo, phóng, xoay. Đường đỏ: đỉnh đầu, cằm, trục giữa theo chuẩn.",
@@ -321,20 +408,37 @@ private fun BackgroundPanel(vm: MainVm) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BG_COLORS.forEach { (name, c) -> ColorDot(c, p.bgColor == c && p.bgColor2 == 0, name) { vm.setBg(c) } }
     }
-    SectionTitle("Màu nâng cao (chuyển màu)")
+    SectionTitle("Màu nâng cao")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         GRADIENTS.forEach { (name, a, b) -> ColorDot(a, p.bgColor == a && p.bgColor2 == b, name, b) { vm.setBg(a, b) } }
+        ADV_COLORS.forEach { (name, c) -> ColorDot(c, p.bgColor == c && p.bgColor2 == 0, name) { vm.setBg(c) } }
     }
     SectionTitle("Tự pha màu")
-    val r = (p.bgColor shr 16) and 255
-    val g = (p.bgColor shr 8) and 255
-    val b = p.bgColor and 255
-    fun rgb(r: Int, g: Int, b: Int) = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
-    LabeledSlider("Đỏ", r / 255f, 0f..1f, { "${(it * 255).toInt()}" }) { vm.setBg(rgb((it * 255).toInt(), g, b)) }
-    LabeledSlider("Xanh lá", g / 255f, 0f..1f, { "${(it * 255).toInt()}" }) { vm.setBg(rgb(r, (it * 255).toInt(), b)) }
-    LabeledSlider("Xanh dương", b / 255f, 0f..1f, { "${(it * 255).toInt()}" }) { vm.setBg(rgb(r, g, (it * 255).toInt())) }
+    HsvPicker(p.bgColor) { vm.setBg(it) }
     LabeledSlider("Viền tóc (− giữ nhiều, + cắt sát)", p.edge, -1f..1f, ::signedPct) { v -> vm.update { it.copy(edge = v) } }
     Text("Còn sót nền hoặc mất tóc? Dùng công cụ \"Bút tẩy\".", style = MaterialTheme.typography.bodySmall, color = Color.Gray)
+}
+
+/** Bộ pha màu: sắc độ (dải cầu vồng), độ đậm, độ sáng. */
+@Composable
+private fun HsvPicker(color: Int, onChange: (Int) -> Unit) {
+    val hsv = FloatArray(3).also { android.graphics.Color.colorToHSV(color, it) }
+    var h by remember { mutableStateOf(hsv[0]) }
+    var sat by remember { mutableStateOf(hsv[1]) }
+    var v by remember { mutableStateOf(hsv[2]) }
+    fun emit() = onChange(android.graphics.Color.HSVToColor(floatArrayOf(h, sat, v)))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(36.dp).clip(CircleShape).background(Color(color)).border(1.dp, Color.Gray, CircleShape))
+        Spacer(Modifier.width(10.dp))
+        Box(
+            Modifier.weight(1f).height(14.dp).clip(RoundedCornerShape(7.dp)).background(
+                androidx.compose.ui.graphics.Brush.horizontalGradient((0..6).map { Color.hsv(it * 60f % 360f, 1f, 1f) })
+            )
+        )
+    }
+    LabeledSlider("Sắc độ", h, 0f..359f, { "${it.toInt()}°" }) { h = it; emit() }
+    LabeledSlider("Độ đậm", sat, 0f..1f) { sat = it; emit() }
+    LabeledSlider("Độ sáng", v, 0f..1f) { v = it; emit() }
 }
 
 @Composable

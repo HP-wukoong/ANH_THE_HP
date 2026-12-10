@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,10 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.FormatColorFill
+import androidx.compose.material.icons.filled.BorderOuter
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,14 +74,26 @@ import vn.hp.anhthe.Screen
 import vn.hp.anhthe.engine.Work
 import vn.hp.anhthe.engine.Works
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun WorksScreen(vm: MainVm) {
-    BackHandler { vm.go(Screen.Home) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var confirm by remember { mutableStateOf(false) }
+    val selecting = selected.isNotEmpty()
+    BackHandler { if (selecting) selected = emptySet() else vm.go(Screen.Home) }
     Scaffold(
         containerColor = PageBg,
         topBar = {
             TopAppBar(
-                title = { Text("Công việc của tôi", fontWeight = FontWeight.Bold) },
+                title = { Text(if (selecting) "Đã chọn ${selected.size}" else "Công việc của tôi", fontWeight = FontWeight.Bold) },
+                actions = {
+                    if (selecting) {
+                        TextButton(onClick = { selected = if (selected.size == vm.works.size) emptySet() else vm.works.map { it.id }.toSet() }) {
+                            Text(if (selected.size == vm.works.size) "Bỏ chọn" else "Chọn hết")
+                        }
+                        IconButton(onClick = { confirm = true }) { Icon(Icons.Default.Delete, "Xoá") }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = PageBg)
             )
         },
@@ -98,18 +115,51 @@ fun WorksScreen(vm: MainVm) {
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(vm.works, key = { it.id }) { w ->
+                val isSel = w.id in selected
                 Column(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)
-                        .sakuga().clickable { vm.viewing = w; vm.go(Screen.WorkView) }.padding(6.dp)
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (isSel) Color(0xFFD5F2EB) else Color.White)
+                        .sakuga()
+                        .combinedClickable(
+                            onClick = {
+                                if (selecting) selected = if (isSel) selected - w.id else selected + w.id
+                                else { vm.viewing = w; vm.go(Screen.WorkView) }
+                            },
+                            onLongClick = { selected = selected + w.id }
+                        ).padding(6.dp)
                 ) {
-                    WorkThumb(w, Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(6.dp)))
+                    Box {
+                        WorkThumb(w, Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(6.dp)))
+                        if (selecting) Icon(
+                            Icons.Default.CheckCircle, null,
+                            tint = if (isSel) Teal else Color(0x66000000),
+                            modifier = Modifier.align(Alignment.TopEnd).padding(4.dp)
+                        )
+                    }
                     Text(w.spec.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(fmtTime(w.time), style = MaterialTheme.typography.labelSmall, color = Color.Gray, maxLines = 1)
                 }
             }
         }
     }
+    WorksDeleteHost(vm, selected, confirm, onDone = { confirm = false; selected = emptySet() }, onCancel = { confirm = false })
 }
+
+@Composable
+private fun WorksDeleteHost(vm: MainVm, ids: Set<String>, show: Boolean, onDone: () -> Unit, onCancel: () -> Unit) {
+    if (show) DeleteManyDialog(ids.size, onCancel) {
+        vm.works.filter { it.id in ids }.forEach { vm.deleteWork(it) }
+        onDone()
+    }
+}
+
+@Composable
+private fun DeleteManyDialog(n: Int, onDismiss: () -> Unit, onOk: () -> Unit) = AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Xoá tệp") },
+    text = { Text("Xoá $n ảnh đã chọn khỏi Công việc của tôi? Bản trong thư viện Ảnh vẫn giữ nguyên.") },
+    confirmButton = { TextButton(onClick = onOk, modifier = Modifier.sakuga(FxKind.Slash)) { Text("Xoá") } },
+    dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
+)
 
 @Composable
 private fun BigImage(w: Work, modifier: Modifier) {
@@ -150,7 +200,8 @@ private fun WorkInfo(w: Work) {
 fun SavedScreen(vm: MainVm) {
     val ctx = LocalContext.current
     val w = vm.lastSaved ?: run { vm.go(Screen.Home); return }
-    BackHandler { vm.go(Screen.Editor) }
+    val back = { if (vm.posMode == vn.hp.anhthe.PosMode.Trim) vm.backToPosition() else vm.go(Screen.Editor) }
+    BackHandler { back() }
     val cfg = androidx.compose.ui.platform.LocalConfiguration.current
     val dens = androidx.compose.ui.platform.LocalDensity.current
     androidx.compose.runtime.LaunchedEffect(w.id) {
@@ -161,7 +212,7 @@ fun SavedScreen(vm: MainVm) {
         topBar = {
             TopAppBar(
                 title = { Text("Lưu hoàn thành") },
-                navigationIcon = { IconButton(onClick = { vm.go(Screen.Editor) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Chỉnh tiếp") } },
+                navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Chỉnh tiếp") } },
                 actions = { TextButton(onClick = { vm.go(Screen.Home) }) { Text("Trang chủ") } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = PageBg)
             )
@@ -176,6 +227,15 @@ fun SavedScreen(vm: MainVm) {
                 Text("  Đã lưu vào Ảnh/AnhTheHP", color = TealDark, fontWeight = FontWeight.SemiBold)
             }
             BigImage(w, Modifier.fillMaxWidth())
+            if (vm.posMode != vn.hp.anhthe.PosMode.Trim) Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                QuickEdit(androidx.compose.material.icons.Icons.Default.FormatColorFill, "Đổi nền") { vm.tool = vn.hp.anhthe.Tool.Background; vm.go(Screen.Editor) }
+                QuickEdit(androidx.compose.material.icons.Icons.Default.BorderOuter, "Khung") { vm.tool = vn.hp.anhthe.Tool.Border; vm.go(Screen.Editor) }
+                QuickEdit(androidx.compose.material.icons.Icons.Default.TextFields, "Thêm văn bản") { vm.tool = vn.hp.anhthe.Tool.Text; vm.go(Screen.Editor) }
+                QuickEdit(androidx.compose.material.icons.Icons.Default.Checkroom, "Thay đồ") { vm.tool = vn.hp.anhthe.Tool.Clothes; vm.go(Screen.Editor) }
+            }
             WorkInfo(w)
             Button(onClick = { vm.openPrintWork(w, Screen.Saved) }, modifier = Modifier.fillMaxWidth().height(52.dp).sakuga(FxKind.Impact, "IN!")) {
                 Icon(Icons.Default.Print, null); Text("  In ảnh")
@@ -231,3 +291,14 @@ fun WorkViewScreen(vm: MainVm) {
 
 @Suppress("unused")
 private val dotShape = CircleShape
+
+@Composable
+private fun QuickEdit(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    Column(
+        Modifier.sakuga().clip(RoundedCornerShape(10.dp)).clickable(onClick = onClick).padding(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Icon(icon, label, tint = Teal)
+        Text(label, style = MaterialTheme.typography.labelSmall)
+    }
+}

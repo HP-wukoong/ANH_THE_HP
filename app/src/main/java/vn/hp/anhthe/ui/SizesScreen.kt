@@ -75,10 +75,13 @@ fun SizesScreen(vm: MainVm) {
     var query by remember { mutableStateOf(vm.sizesQuery) }
     val tabs = listOf(HISTORY) + Specs.groups
     var tab by remember { mutableIntStateOf(if (vm.recentSpecs.isEmpty()) 1 else 0) }
-    var showCustom by remember { mutableStateOf(false) }
+    var showCustom by remember { mutableStateOf(vm.openCustom) }
     var detail by remember { mutableStateOf<PhotoSpec?>(null) }
-    val all = Specs.all(vm.customSpecs)
+    var country by remember { mutableStateOf<String?>(null) }
+    var pickCountry by remember { mutableStateOf(false) }
+    val all = Specs.all(vm.customSpecs).filter { country == null || it.country == country }
     val list = when {
+        country != null && query.isBlank() -> all
         query.isNotBlank() -> all.filter {
             it.name.contains(query, true) || it.label.contains(query, true) || it.shortLabel.contains(query, true) ||
                 it.group.contains(query, true)
@@ -113,7 +116,16 @@ fun SizesScreen(vm: MainVm) {
                 singleLine = true, shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
             )
-            if (query.isBlank()) ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp, containerColor = PageBg) {
+            Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                FilterChip(
+                    selected = country != null, onClick = { pickCountry = true },
+                    label = { Text("Quốc gia: " + (country?.let { Specs.countries[it] ?: it } ?: "Tất cả")) }
+                )
+                if (country != null) TextButton(onClick = { country = null }) { Text("Bỏ lọc") }
+                Spacer(Modifier.weight(1f))
+                Text("${all.size} cỡ", color = Color.Gray, style = MaterialTheme.typography.labelMedium)
+            }
+            if (query.isBlank() && country == null) ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp, containerColor = PageBg) {
                 tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
             LazyColumn(Modifier.fillMaxSize()) {
@@ -128,8 +140,10 @@ fun SizesScreen(vm: MainVm) {
             }
         }
     }
-    if (showCustom) CustomSpecDialog(vm.prefs.dpi, onDismiss = { showCustom = false }) { name, w, h, head ->
+    if (pickCountry) CountryDialog(onDismiss = { pickCountry = false }) { country = it; pickCountry = false }
+    if (showCustom) CustomSpecDialog(vm.prefs.dpi, onDismiss = { showCustom = false; vm.openCustom = false }) { name, w, h, head ->
         showCustom = false
+        vm.openCustom = false
         vm.addCustomSpec(name, w, h, head)
     }
     detail?.let { s ->
@@ -178,8 +192,8 @@ private fun SpecRow(vm: MainVm, s: PhotoSpec, onClick: () -> Unit) {
 @Composable
 private fun SpecDetail(vm: MainVm, s: PhotoSpec, onCamera: () -> Unit, onAlbum: () -> Unit, onUse: () -> Unit) {
     val dpi = vm.prefs.dpi
-    val pw = (s.widthMm / 25.4f * dpi).roundToInt()
-    val ph = (s.heightMm / 25.4f * dpi).roundToInt()
+    val pw = s.outWidth(dpi)
+    val ph = if (s.pxH > 0) s.pxH else (s.heightMm / 25.4f * dpi).roundToInt()
     Column(Modifier.fillMaxWidth().padding(20.dp, 0.dp, 20.dp, 28.dp)) {
         Text(s.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Yêu cầu kỹ thuật ảnh", color = Color.Gray)
@@ -189,7 +203,12 @@ private fun SpecDetail(vm: MainVm, s: PhotoSpec, onCamera: () -> Unit, onAlbum: 
             Spacer(Modifier.width(16.dp))
             Column {
                 Text("Kích thước: ${s.label}")
-                Text("Pixel ($dpi DPI): $pw × $ph")
+                Text(if (s.pxW > 0) "Nộp online: $pw × $ph px" else "Pixel ($dpi DPI): $pw × $ph")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Màu nền chuẩn: ")
+                    Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(Color(s.bg)).border(1.dp, Color.Gray, RoundedCornerShape(4.dp)))
+                }
+                s.country?.let { c -> Text("Quốc gia: ${Specs.countries[c] ?: c}") }
                 Text("Đầu chiếm: ${(s.headRatio * 100).roundToInt()}% chiều cao ảnh")
                 if (s.note.isNotEmpty()) Text(s.note, color = Color.Gray, style = MaterialTheme.typography.bodySmall)
             }
@@ -250,5 +269,29 @@ private fun CustomSpecDialog(dpi: Int, onDismiss: () -> Unit, onOk: (String, Flo
         },
         confirmButton = { TextButton(enabled = ok, onClick = { onOk(name, wv!!, hv!!, head) }) { Text("Dùng cỡ này") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Huỷ") } }
+    )
+}
+
+@Composable
+private fun CountryDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    var q by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Chọn quốc gia") },
+        text = {
+            Column {
+                OutlinedTextField(q, { q = it }, placeholder = { Text("Tìm nước…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                LazyColumn(Modifier.height(360.dp)) {
+                    val list = Specs.countries.entries.filter { q.isBlank() || it.value.contains(q, true) }.toList()
+                    items(list, key = { it.key }) { (code, name) ->
+                        Text(
+                            name, Modifier.fillMaxWidth().clickable { onPick(code) }.padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Đóng") } }
     )
 }

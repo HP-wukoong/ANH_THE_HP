@@ -1,3 +1,4 @@
 -keep class com.google.mlkit.** { *; }
 -keep class com.google.android.gms.internal.mlkit_vision_** { *; }
 -dontwarn com.google.android.gms.**
+-keep class ai.onnxruntime.** { *; }
