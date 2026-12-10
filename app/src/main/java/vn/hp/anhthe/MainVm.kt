@@ -89,7 +89,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         prefs.specId = s.id
         params = params.copy(spec = s)
         requestPreview()
-        screen = sizesFrom
+        if (screen == Screen.Sizes) screen = sizesFrom
     }
 
     fun addCustomSpec(name: String, w: Float, h: Float, head: Float) {
