@@ -1,0 +1,36 @@
+name: Thử model MODNet
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [ 'tools/modnet_test.py', '.github/workflows/modnet-test.yml' ]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Tải model
+        run: |
+          mkdir -p m
+          for f in model.onnx model_fp16.onnx model_quantized.onnx; do
+            curl -fsSL -o "m/$f" "https://huggingface.co/Xenova/modnet/resolve/main/onnx/$f" || echo "::warning::không tải được $f"
+          done
+          ls -la m
+          sha256sum m/*
+      - name: Chạy thử
+        run: |
+          pip install -q onnxruntime pillow numpy scikit-image
+          python tools/modnet_test.py m/model.onnx m/model_quantized.onnx
+      - name: Đưa kết quả lên release thử nghiệm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete ci-modnet-test -y --cleanup-tag || true
+          gh release create ci-modnet-test modnet_test.jpg --prerelease --title "CI: thử MODNet" --notes "Ảnh kiểm tra tự động, không phải bản cài."
