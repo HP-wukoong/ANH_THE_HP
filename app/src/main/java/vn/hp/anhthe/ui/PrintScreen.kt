@@ -98,7 +98,7 @@ fun PrintScreen(vm: MainVm) {
                 SwitchRow("Đường cắt", o.cutLines, "Viền xám mảnh quanh mỗi ảnh để dễ cắt") { v -> vm.updateSheet { it.copy(cutLines = v) } }
                 SwitchRow("Xoay ngang ảnh", o.rotate, "Thử bật nếu xếp được nhiều ảnh hơn") { v -> vm.updateSheet { it.copy(rotate = v) } }
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { vm.printSheet() }, modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { vm.printSheet() }, modifier = Modifier.fillMaxWidth().sakuga(FxKind.Impact, "IN!")) {
                     Icon(Icons.Default.Print, null)
                     Spacer(Modifier.width(8.dp))
                     Text("In ngay")

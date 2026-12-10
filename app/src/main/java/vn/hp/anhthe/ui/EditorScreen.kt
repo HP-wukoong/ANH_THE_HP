@@ -156,7 +156,7 @@ fun EditorScreen(vm: MainVm) {
                 },
                 actions = {
                     TextButton(onClick = { vm.openPrint() }) { Text("In") }
-                    Button(onClick = { vm.save() }, modifier = Modifier.padding(end = 8.dp)) { Text("Lưu") }
+                    Button(onClick = { vm.save() }, modifier = Modifier.padding(end = 8.dp).sakuga(FxKind.Impact, "LƯU!")) { Text("Lưu") }
                 }
             )
         }
@@ -190,7 +190,7 @@ fun EditorScreen(vm: MainVm) {
                 Tool.entries.forEach { t ->
                     val sel = vm.tool == t
                     Column(
-                        Modifier.width(76.dp).clip(RoundedCornerShape(10.dp))
+                        Modifier.width(76.dp).sakuga().clip(RoundedCornerShape(10.dp))
                             .clickable {
                                 vm.tool = if (sel) null else t
                                 if (t == Tool.Eraser && !vm.params.removeBg) vm.update { it.copy(removeBg = true) }
@@ -209,7 +209,7 @@ fun EditorScreen(vm: MainVm) {
         onDismissRequest = { confirmExit = false },
         title = { Text("Thoát chỉnh sửa?") },
         text = { Text("Ảnh chưa lưu sẽ bị bỏ.") },
-        confirmButton = { TextButton(onClick = { confirmExit = false; vm.tool = null; vm.go(Screen.Home) }) { Text("Thoát") } },
+        confirmButton = { TextButton(onClick = { confirmExit = false; vm.tool = null; vm.go(Screen.Home) }, modifier = Modifier.sakuga(FxKind.Smoke)) { Text("Thoát") } },
         dismissButton = { TextButton(onClick = { confirmExit = false; vm.save() }) { Text("Lưu ảnh") } }
     )
 }
@@ -299,7 +299,7 @@ private fun AdjustPanel(vm: MainVm) {
 private fun ColorDot(c: Int, selected: Boolean, label: String?, c2: Int = 0, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
-            Modifier.size(42.dp).clip(CircleShape)
+            Modifier.size(42.dp).sakuga().clip(CircleShape)
                 .background(
                     if (c2 == 0) androidx.compose.ui.graphics.SolidColor(Color(c))
                     else androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color(c), Color(c2)))
@@ -401,7 +401,7 @@ private fun ClothesPanel(vm: MainVm) {
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Xoá mẫu \"${s.name}\"?") },
-            confirmButton = { TextButton(onClick = { vm.deleteShirt(s); toDelete = null }) { Text("Xoá") } },
+            confirmButton = { TextButton(onClick = { vm.deleteShirt(s); toDelete = null }, modifier = Modifier.sakuga(FxKind.Slash)) { Text("Xoá") } },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Huỷ") } }
         )
     }
@@ -420,7 +420,7 @@ private fun ShirtCell(
             shape = RoundedCornerShape(12.dp),
             color = Color(0xFFE3EAF2),
             border = BorderStroke(if (selected) 3.dp else 1.dp, if (selected) Teal else Color(0xFFD0D5DA)),
-            modifier = Modifier.size(72.dp).clip(RoundedCornerShape(12.dp))
+            modifier = Modifier.size(72.dp).sakuga().clip(RoundedCornerShape(12.dp))
                 .combinedClickable(onClick = onClick, onLongClick = onLongClick)
         ) { Box(contentAlignment = Alignment.Center) { content() } }
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

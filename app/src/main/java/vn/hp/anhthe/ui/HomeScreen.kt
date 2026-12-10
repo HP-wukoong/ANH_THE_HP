@@ -164,6 +164,7 @@ fun SpecCard(s: PhotoSpec, selected: Boolean, onClick: () -> Unit) {
         shape = RoundedCornerShape(14.dp), color = Color.White,
         modifier = Modifier.width(112.dp).clip(RoundedCornerShape(14.dp))
             .border(if (selected) 2.dp else 1.dp, if (selected) Teal else Color(0xFFE6E8EB), RoundedCornerShape(14.dp))
+            .sakuga(FxKind.Impact)
             .clickable(onClick = onClick)
     ) {
         Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -220,7 +221,7 @@ private fun WorkRow(w: Work, expanded: Boolean, onShare: () -> Unit, onPrint: ()
 @Composable
 fun GreyButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(46.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF1F3F5)).clickable(onClick = onClick),
+        modifier.height(46.dp).sakuga(FxKind.Impact).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF1F3F5)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Text(text, fontWeight = FontWeight.SemiBold) }
 }

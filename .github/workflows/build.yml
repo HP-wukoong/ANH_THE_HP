@@ -62,7 +62,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          git log -1 --pretty=%B | grep -v -E '^(Co-Authored-By|Claude-Session):' > notes.md
           gh release create "v1.0.${{ github.run_number }}" out/*.apk \
             --title "Ảnh Thẻ HP v1.0.${{ github.run_number }}" \
-            --notes "Bản build tự động từ commit ${{ github.sha }}. Tải file .apk bên dưới để cài." \
+            --notes-file notes.md \
             --latest

@@ -100,7 +100,7 @@ fun WorksScreen(vm: MainVm) {
             items(vm.works, key = { it.id }) { w ->
                 Column(
                     Modifier.clip(RoundedCornerShape(10.dp)).background(Color.White)
-                        .clickable { vm.viewing = w; vm.go(Screen.WorkView) }.padding(6.dp)
+                        .sakuga().clickable { vm.viewing = w; vm.go(Screen.WorkView) }.padding(6.dp)
                 ) {
                     WorkThumb(w, Modifier.fillMaxWidth().aspectRatio(0.8f).clip(RoundedCornerShape(6.dp)))
                     Text(w.spec.name, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -151,6 +151,11 @@ fun SavedScreen(vm: MainVm) {
     val ctx = LocalContext.current
     val w = vm.lastSaved ?: run { vm.go(Screen.Home); return }
     BackHandler { vm.go(Screen.Editor) }
+    val cfg = androidx.compose.ui.platform.LocalConfiguration.current
+    val dens = androidx.compose.ui.platform.LocalDensity.current
+    androidx.compose.runtime.LaunchedEffect(w.id) {
+        with(dens) { Fx.spawn(FxKind.Success, androidx.compose.ui.geometry.Offset(cfg.screenWidthDp.dp.toPx() / 2, 220.dp.toPx())) }
+    }
     Scaffold(
         containerColor = PageBg,
         topBar = {
@@ -172,7 +177,7 @@ fun SavedScreen(vm: MainVm) {
             }
             BigImage(w, Modifier.fillMaxWidth())
             WorkInfo(w)
-            Button(onClick = { vm.openPrintWork(w, Screen.Saved) }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Button(onClick = { vm.openPrintWork(w, Screen.Saved) }, modifier = Modifier.fillMaxWidth().height(52.dp).sakuga(FxKind.Impact, "IN!")) {
                 Icon(Icons.Default.Print, null); Text("  In ảnh")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -219,7 +224,7 @@ fun WorkViewScreen(vm: MainVm) {
         onDismissRequest = { confirmDelete = false },
         title = { Text("Xoá tệp") },
         text = { Text("Xoá ảnh này khỏi Công việc của tôi? Bản đã lưu trong thư viện Ảnh vẫn giữ nguyên.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteWork(w) }) { Text("Xoá") } },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; vm.deleteWork(w) }, modifier = Modifier.sakuga(FxKind.Slash)) { Text("Xoá") } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Huỷ") } }
     )
 }

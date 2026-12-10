@@ -21,6 +21,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import vn.hp.anhthe.engine.Analysis
 import vn.hp.anhthe.engine.Analyzer
+import vn.hp.anhthe.engine.ErrorLog
+import vn.hp.anhthe.engine.Updater
+import vn.hp.anhthe.ui.Fx
 import vn.hp.anhthe.engine.EditParams
 import vn.hp.anhthe.engine.Gemini
 import vn.hp.anhthe.engine.ImageIO
@@ -109,6 +112,69 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun go(s: Screen) { screen = s }
 
+    /** Báo lỗi lên màn hình và ghi vào nhật ký lỗi (để gửi GitHub). */
+    fun fail(msg: String, e: Throwable) {
+        ErrorLog.log(ctx, msg, e)
+        toast = "$msg: ${e.message ?: e.javaClass.simpleName}"
+    }
+
+    var crashDialog by mutableStateOf(false)
+    private var started = false
+
+    /** Gọi một lần khi mở app: kiểm tra crash lần trước và bản cập nhật. */
+    fun onStart() {
+        if (started) return
+        started = true
+        Fx.enabled = prefs.fx && android.provider.Settings.Global.getFloat(
+            ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f
+        ) != 0f
+        if (ErrorLog.hasCrash(ctx)) {
+            if (prefs.githubToken.isNotBlank()) sendReport("App bị dừng đột ngột", auto = true) else crashDialog = true
+        }
+        viewModelScope.launch { Updater.check(ctx, quiet = true) }
+    }
+
+    fun checkUpdate() { viewModelScope.launch { Updater.check(ctx, quiet = false) } }
+
+    fun startUpdate(r: Updater.Release) {
+        if (!ctx.packageManager.canRequestPackageInstalls()) {
+            toast = "Hãy cho phép \"Cài ứng dụng không rõ nguồn\" cho Ảnh Thẻ HP rồi bấm Cập nhật lại"
+            MainActivity.current?.get()?.startActivity(
+                android.content.Intent(
+                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + ctx.packageName)
+                )
+            )
+            return
+        }
+        viewModelScope.launch { Updater.downloadAndInstall(ctx, r) }
+    }
+
+    /** Gửi nhật ký lỗi lên GitHub. Có token: gửi thẳng; không có: mở trang issue điền sẵn. */
+    fun sendReport(title: String, note: String = "", auto: Boolean = false) {
+        val crash = ErrorLog.crashSummary(ctx)
+        val fullTitle = "[Báo lỗi] $title" + if (crash.isNotBlank()) " – ${crash.take(80)}" else ""
+        val token = prefs.githubToken
+        if (token.isBlank()) {
+            val url = ErrorLog.issueUrl(ctx, fullTitle, note)
+            ErrorLog.clearCrash(ctx)
+            MainActivity.current?.get()?.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url))
+            )
+            return
+        }
+        viewModelScope.launch {
+            try {
+                val link = ErrorLog.sendWithToken(ctx, token, fullTitle, note)
+                ErrorLog.clearCrash(ctx)
+                toast = if (auto) "Đã tự gửi báo lỗi lần trước lên GitHub" else "Đã gửi báo lỗi: $link"
+            } catch (e: Exception) {
+                ErrorLog.log(ctx, "Gửi báo lỗi", e)
+                toast = "Không gửi được báo lỗi: ${e.message}"
+            }
+        }
+    }
+
     fun openSizes(from: Screen, query: String = "") { sizesFrom = from; sizesQuery = query; screen = Screen.Sizes }
 
     fun pickSpec(s: PhotoSpec, thenCamera: Boolean = false, stay: Boolean = false) {
@@ -151,7 +217,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 val b = withContext(Dispatchers.IO) { ImageIO.load(ctx, uri, 1600) }
                 startEditing(b, openTool)
             } catch (e: Exception) {
-                toast = "Không mở được ảnh: ${e.message}"
+                fail("Không mở được ảnh", e)
             } finally {
                 busy = null
             }
@@ -164,7 +230,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             try {
                 startEditing(ImageIO.ensureArgb(ImageIO.scaleToMax(b, 1600)), null)
             } catch (e: Exception) {
-                toast = "Lỗi xử lý ảnh: ${e.message}"
+                fail("Lỗi xử lý ảnh", e)
             } finally {
                 busy = null
             }
@@ -287,7 +353,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 selectShirt(s)
                 toast = "Đã thêm mẫu \"${s.name}\""
             } catch (e: Exception) {
-                toast = "Không thêm được áo: ${e.message}"
+                fail("Không thêm được áo", e)
             } finally {
                 busy = null
             }
@@ -357,7 +423,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 lastSaved = w
                 screen = Screen.Saved
             } catch (e: Exception) {
-                toast = "Lỗi lưu ảnh: ${e.message}"
+                fail("Lỗi lưu ảnh", e)
             } finally {
                 busy = null
             }
@@ -383,7 +449,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 requestPreview()
                 toast = "AI đã xử lý xong"
             } catch (e: Exception) {
-                toast = e.message ?: "Lỗi AI"
+                fail("Lỗi AI", e)
             } finally {
                 busy = null
             }
@@ -440,7 +506,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 }
                 showPrint(b, spec, Screen.Home)
             } catch (e: Exception) {
-                toast = "Không mở được ảnh: ${e.message}"
+                fail("Không mở được ảnh", e)
             } finally {
                 busy = null
             }
@@ -475,7 +541,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     fun printSheet() {
         val ph = printPhoto ?: return
         val act = MainActivity.current?.get() ?: return
-        try { PrintSheet.print(act, ph, printSpec, sheet) } catch (e: Exception) { toast = "Lỗi in: ${e.message}" }
+        try { PrintSheet.print(act, ph, printSpec, sheet) } catch (e: Exception) { fail("Lỗi in", e) }
     }
 
     fun saveSheet(pdf: Boolean) {
@@ -491,7 +557,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 }
                 toast = "Đã lưu: $path"
             } catch (e: Exception) {
-                toast = "Lỗi: ${e.message}"
+                fail("Lỗi", e)
             } finally {
                 busy = null
             }

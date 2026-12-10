@@ -249,7 +249,7 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
             override fun onError(exception: ImageCaptureException) {
                 ContextCompat.getMainExecutor(ctx).execute {
                     capturing = false
-                    vm.toast = "Chụp lỗi: ${exception.message}"
+                    vm.fail("Chụp lỗi", exception)
                 }
             }
         })
@@ -285,7 +285,7 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
                     preview, imageCapture, analysis
                 )
             } catch (e: Exception) {
-                vm.toast = "Không khởi động được camera: ${e.message}. Hãy chọn ảnh từ Album."
+                vm.fail("Không khởi động được camera (hãy chọn ảnh từ Album)", e)
             }
         }, ContextCompat.getMainExecutor(ctx))
         onDispose {
@@ -342,7 +342,7 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
                     }
                 }
                 Box(
-                    Modifier.size(78.dp).border(4.dp, Color.White, CircleShape).padding(7.dp)
+                    Modifier.size(78.dp).sakuga(FxKind.Shutter).border(4.dp, Color.White, CircleShape).padding(7.dp)
                         .clip(CircleShape).background(if (good) Teal else Color.White)
                         .clickable { capture() }
                 )
@@ -378,7 +378,7 @@ private fun CameraContent(vm: MainVm, gallery: () -> Unit) {
 private fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(72.dp)) {
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(Color(0x55FFFFFF)).clickable(onClick = onClick),
+            Modifier.size(46.dp).sakuga().clip(CircleShape).background(Color(0x55FFFFFF)).clickable(onClick = onClick),
             contentAlignment = Alignment.Center
         ) { Icon(icon, label, tint = Color.White) }
         Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)

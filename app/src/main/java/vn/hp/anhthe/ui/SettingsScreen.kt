@@ -38,6 +38,7 @@ import vn.hp.anhthe.BuildConfigInfo
 import vn.hp.anhthe.MainVm
 import vn.hp.anhthe.Screen
 import vn.hp.anhthe.engine.Prefs
+import androidx.compose.material3.Button
 
 @Composable
 fun SettingsScreen(vm: MainVm) {
@@ -74,6 +75,51 @@ fun SettingsScreen(vm: MainVm) {
                     Text(
                         "600 DPI cho ảnh nét nhất khi in; 300 DPI cho file nhẹ hơn.",
                         style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    SectionTitle("Phiên bản & cập nhật")
+                    Text("Đang dùng ${BuildConfigInfo.version(vm)}", style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = { vm.checkUpdate() }, modifier = Modifier.padding(top = 6.dp).sakuga(FxKind.Impact)) {
+                        Text("Kiểm tra bản mới")
+                    }
+                    Text("App tự kiểm tra mỗi lần mở; có bản mới sẽ hỏi tải và cài ngay trong app.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    SectionTitle("Giao diện")
+                    var fx by remember { mutableStateOf(vm.prefs.fx) }
+                    SwitchRow("Hiệu ứng anime (Sakuga)", fx, "Nút bẹp/nảy, nổ tia, chữ tượng thanh khi bấm") {
+                        fx = it; vm.prefs.fx = it; Fx.enabled = it
+                    }
+                }
+            }
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    SectionTitle("Báo lỗi lên GitHub")
+                    var token by remember { mutableStateOf(vm.prefs.githubToken) }
+                    var note by remember { mutableStateOf("") }
+                    Text(
+                        "Mọi lỗi được ghi lại. Có token thì app tự gửi lên mục Issues của repo ANH_THE_HP; " +
+                            "không có token thì mở trang GitHub điền sẵn, chỉ cần bấm Submit.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedTextField(
+                        note, { note = it }, label = { Text("Mô tả lỗi (tuỳ chọn)") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                    Button(
+                        onClick = { vm.sendReport(note.ifBlank { "Báo lỗi từ Cài đặt" }.take(60), note) },
+                        modifier = Modifier.padding(top = 6.dp).sakuga(FxKind.Impact, "GỬI!")
+                    ) { Text("Gửi nhật ký lỗi") }
+                    OutlinedTextField(
+                        token, { token = it; vm.prefs.githubToken = it },
+                        label = { Text("GitHub token (tuỳ chọn, quyền Issues)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
                     )
                 }
             }

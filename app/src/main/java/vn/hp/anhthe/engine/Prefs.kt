@@ -67,6 +67,14 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("guideShown", false)
         set(v) = sp.edit().putBoolean("guideShown", v).apply()
 
+    var githubToken: String
+        get() = sp.getString("githubToken", "") ?: ""
+        set(v) = sp.edit().putString("githubToken", v.trim()).apply()
+
+    var fx: Boolean
+        get() = sp.getBoolean("fx", true)
+        set(v) = sp.edit().putBoolean("fx", v).apply()
+
     companion object {
         const val DEFAULT_MODEL = "gemini-2.5-flash-image"
     }

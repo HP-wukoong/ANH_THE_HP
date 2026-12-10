@@ -104,7 +104,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 @Composable
 fun ToolCircle(icon: ImageVector, label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier.sakuga(FxKind.Impact).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
@@ -124,9 +124,9 @@ fun ToolCircle(icon: ImageVector, label: String, tint: Color, modifier: Modifier
 fun Stepper(label: String, value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-        FilledTonalIconButton(onClick = onMinus) { Icon(Icons.Default.Remove, "Giảm") }
+        FilledTonalIconButton(onClick = onMinus, modifier = Modifier.sakuga()) { Icon(Icons.Default.Remove, "Giảm") }
         Text(value, Modifier.width(72.dp), textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
-        FilledTonalIconButton(onClick = onPlus) { Icon(Icons.Default.Add, "Tăng") }
+        FilledTonalIconButton(onClick = onPlus, modifier = Modifier.sakuga()) { Icon(Icons.Default.Add, "Tăng") }
     }
 }
 

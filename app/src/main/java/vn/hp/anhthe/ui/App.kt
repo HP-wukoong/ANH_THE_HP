@@ -49,6 +49,7 @@ import vn.hp.anhthe.Screen
 @Composable
 fun App(vm: MainVm) {
     val snack = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { vm.onStart() }
     LaunchedEffect(vm.toast) {
         vm.toast?.let { snack.showSnackbar(it); vm.toast = null }
     }
@@ -64,6 +65,9 @@ fun App(vm: MainVm) {
             Screen.Settings -> SettingsScreen(vm)
             Screen.WorkView -> WorkViewScreen(vm)
         }
+        FxOverlay()
+        UpdateDialog(vm)
+        CrashDialog(vm)
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 90.dp))
         vm.busy?.let { msg ->
             Box(
@@ -71,10 +75,10 @@ fun App(vm: MainVm) {
                 contentAlignment = Alignment.Center
             ) {
                 Surface(shape = RoundedCornerShape(16.dp), tonalElevation = 6.dp) {
-                    Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(28.dp))
-                        Spacer(Modifier.width(16.dp))
+                    Column(Modifier.padding(20.dp).width(260.dp)) {
                         Text(msg, style = MaterialTheme.typography.bodyMedium)
+                        Spacer(Modifier.height(12.dp))
+                        SakugaProgress(-1f)
                     }
                 }
             }
@@ -107,6 +111,7 @@ fun BottomNav(vm: MainVm) {
         }
         Box(
             Modifier.align(Alignment.TopCenter).offset(y = (-26).dp).size(72.dp)
+                .sakuga(FxKind.Impact, "CHỤP!")
                 .shadow(8.dp, CircleShape).background(Teal, CircleShape)
                 .clickable { vm.go(Screen.Camera) },
             contentAlignment = Alignment.Center
@@ -117,7 +122,7 @@ fun BottomNav(vm: MainVm) {
 @Composable
 private fun NavItem(icon: ImageVector, label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = if (selected) Teal else Color(0xFF9AA0A6)
-    Column(modifier.clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.sakuga().clickable(onClick = onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(icon, label, tint = c)
         Text(label, style = MaterialTheme.typography.labelSmall, color = c)
     }
