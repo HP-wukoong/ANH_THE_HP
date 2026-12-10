@@ -218,6 +218,7 @@ fun Modifier.glass(
         shape
     )
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 val GlassBarColors @Composable get() = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
     containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent
 )
