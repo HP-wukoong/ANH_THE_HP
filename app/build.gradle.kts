@@ -29,6 +29,10 @@ android {
                 keyAlias = System.getenv("KEY_ALIAS") ?: "anhthe"
                 keyPassword = System.getenv("KEYSTORE_PASSWORD")
             }
+            // Ký đủ v1 + v2 + v3: một số trình cài (vivo/OPPO) đòi chứng chỉ kiểu v1 trong META-INF
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
         }
     }
 
