@@ -51,6 +51,7 @@ fun PrintScreen(vm: MainVm) {
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = GlassBarColors,
                 title = { Text("Xếp ảnh lên giấy in") },
                 navigationIcon = {
                     IconButton(onClick = { vm.go(vm.printFrom) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") }

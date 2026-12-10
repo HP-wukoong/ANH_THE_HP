@@ -28,6 +28,7 @@ import vn.hp.anhthe.engine.EditParams
 import vn.hp.anhthe.engine.Gemini
 import vn.hp.anhthe.engine.ImageIO
 import vn.hp.anhthe.engine.MaskTools
+import vn.hp.anhthe.engine.Modnet
 import vn.hp.anhthe.engine.PhotoSpec
 import vn.hp.anhthe.engine.Prefs
 import vn.hp.anhthe.engine.PrintSheet
@@ -109,7 +110,6 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     private var maskOrig: FloatArray? = null
     private var cut: Bitmap? = null
     private var cutEdge = Float.NaN
-    private var previewJob: Job? = null
     private val renderLock = Mutex()
 
     private fun defaultParams(): EditParams {
@@ -142,6 +142,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             if (prefs.githubToken.isNotBlank()) sendReport("App bị dừng đột ngột", auto = true) else crashDialog = true
         }
         viewModelScope.launch { Updater.check(ctx, quiet = true) }
+        viewModelScope.launch(Dispatchers.Default) { Modnet.preload(ctx) }
     }
 
     fun checkUpdate() { viewModelScope.launch { Updater.check(ctx, quiet = false) } }
@@ -331,7 +332,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     fun update(f: (EditParams) -> EditParams) {
         params = f(params)
-        requestPreview()
+        requestPreview(interactive = true)
     }
 
     fun gesture(panX: Float, panY: Float, zoom: Float, rot: Float) = update {
@@ -370,7 +371,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
                 val c = cut
                 if (c != null && cutEdge == p.edge) Renderer.updateCut(s, mask, p.edge, c, r) else cut = null
             }
-            requestPreview(0)
+            requestPreview(interactive = true)
         }
     }
 
@@ -392,7 +393,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             it.copy(
                 shirtId = s.id,
                 shirtScale = adj?.get(0) ?: 1f, shirtWidth = adj?.get(1) ?: 1f,
-                shirtDy = adj?.get(2) ?: 0f, shirtDx = adj?.get(3) ?: 0f,
+                shirtDy = adj?.get(2) ?: 0f, shirtDx = adj?.get(3) ?: 0f, shirtRot = 0f,
             )
         }
     }
@@ -445,17 +446,61 @@ class MainVm(app: Application) : AndroidViewModel(app) {
 
     // ---------- Dựng ảnh ----------
 
-    private fun requestPreview(wait: Long = 20) {
-        if (src == null) return
-        previewJob?.cancel()
-        previewJob = viewModelScope.launch(Dispatchers.Default) {
-            delay(wait)
-            val b = renderAt(640) ?: return@launch
-            withContext(Dispatchers.Main) { preview = b }
+    // ---- Lịch dựng ảnh xem trước: một vòng duy nhất, luôn lấy thông số mới nhất ----
+    private val renderSignal = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    @Volatile private var fastUntil = 0L
+    private var idleJob: Job? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.Default) {
+            // StateFlow tự gộp: khi đang dựng, các yêu cầu dồn lại chỉ còn cái mới nhất
+            renderSignal.collect {
+                if (src == null) return@collect
+                val fast = System.currentTimeMillis() < fastUntil
+                val b = try { renderAt(if (fast) 360 else 720, fast) } catch (e: Throwable) {
+                    ErrorLog.log(ctx, "Dựng ảnh xem trước", e); null
+                } ?: return@collect
+                withContext(Dispatchers.Main) { preview = b }
+            }
         }
     }
 
-    private suspend fun renderAt(w: Int): Bitmap? = renderLock.withLock {
+    /** interactive = đang kéo/chạm: dựng bản nhanh ngay, rồi bản nét khi dừng tay. */
+    private fun requestPreview(@Suppress("UNUSED_PARAMETER") wait: Long = 0, interactive: Boolean = false) {
+        if (src == null) return
+        if (interactive) {
+            fastUntil = System.currentTimeMillis() + 220
+            idleJob?.cancel()
+            idleJob = viewModelScope.launch { delay(250); renderSignal.value++ }
+        }
+        renderSignal.value++
+    }
+
+    /** Lớp áo đang chỉnh trực tiếp bằng tay (vẽ đè lên xem trước, không dựng lại ảnh). */
+    val shirtLive: Boolean get() = screen == Screen.Editor && tool == Tool.Clothes && !comparing
+
+    fun refreshPreview() = requestPreview()
+
+    /** Ma trận đặt áo cho khung xem trước cỡ w×h px. */
+    fun shirtOverlay(w: Int, h: Int): Pair<Bitmap, android.graphics.Matrix>? {
+        val a = analysis ?: return null
+        val id = params.shirtId ?: return null
+        val sh = shirts.firstOrNull { it.id == id }?.let { Shirts.info(ctx, it) } ?: return null
+        return sh.bmp to Renderer.shirtMatrix(a, params, sh, w, h)
+    }
+
+    /** Chạm-kéo / 2 ngón trên áo: chỉ đổi thông số, lớp áo vẽ lại tức thì. */
+    fun shirtGesture(panX: Float, panY: Float, zoom: Float, rot: Float) {
+        val hr = (params.spec.headRatio * params.zoom).coerceAtLeast(0.1f)
+        params = params.copy(
+            shirtDx = (params.shirtDx + panX).coerceIn(-0.6f, 0.6f),
+            shirtDy = (params.shirtDy + panY / hr).coerceIn(-1.5f, 1.5f),
+            shirtScale = (params.shirtScale * zoom).coerceIn(0.3f, 3f),
+            shirtRot = ((params.shirtRot + rot + 540f) % 360f) - 180f,
+        )
+    }
+
+    private suspend fun renderAt(w: Int, fast: Boolean = false, forSave: Boolean = false): Bitmap? = renderLock.withLock {
         val s = src ?: return@withLock null
         val a = analysis ?: return@withLock null
         val p = if (rawMode || comparing || posMode == PosMode.Trim) params.copy(
@@ -472,8 +517,9 @@ class MainVm(app: Application) : AndroidViewModel(app) {
             }
             cut
         } else null
-        val shirt = p.shirtId?.let { id -> shirts.firstOrNull { it.id == id } }?.let { Shirts.info(ctx, it) }
-        Renderer.render(s, c, a, p, w, shirt)
+        val shirt = if (!forSave && shirtLive) null
+        else p.shirtId?.let { id -> shirts.firstOrNull { it.id == id } }?.let { Shirts.info(ctx, it) }
+        Renderer.render(s, c, a, p, w, shirt, fast)
     }
 
     private fun finalWidth(sp: PhotoSpec = spec) = sp.outWidth(prefs.dpi)
@@ -482,7 +528,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             busy = "Đang tạo ảnh chất lượng cao…"
             try {
-                val b = withContext(Dispatchers.Default) { renderAt(finalWidth()) } ?: return@launch
+                val b = withContext(Dispatchers.Default) { renderAt(finalWidth(), forSave = true) } ?: return@launch
                 val w = withContext(Dispatchers.IO) {
                     val (path, uri) = ImageIO.saveImage(ctx, b, "AnhThe_${spec.shortLabel}", prefs.dpi)
                     Works.add(ctx, b, spec, prefs.dpi, uri, path)
@@ -540,7 +586,7 @@ class MainVm(app: Application) : AndroidViewModel(app) {
     fun openPrint() {
         viewModelScope.launch {
             busy = "Đang chuẩn bị ảnh in…"
-            val b = withContext(Dispatchers.Default) { renderAt(finalWidth()) }
+            val b = withContext(Dispatchers.Default) { renderAt(finalWidth(), forSave = true) }
             busy = null
             if (b != null) showPrint(b, spec, Screen.Editor)
         }

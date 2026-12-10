@@ -36,11 +36,11 @@ class Prefs(ctx: Context) {
     /** Mức làm đẹp yêu thích: smooth, whiten, brightness, contrast, saturation, sharpen */
     var beauty: FloatArray
         get() {
-            val s = sp.getString("beauty", null) ?: return floatArrayOf(0.35f, 0.15f, 0f, 0f, 0f, 0.3f)
+            val s = sp.getString("beauty2", null) ?: return floatArrayOf(0.2f, 0.08f, 0f, 0f, 0f, 0.3f)
             return s.split(",").mapNotNull { it.toFloatOrNull() }.toFloatArray()
-                .takeIf { it.size == 6 } ?: floatArrayOf(0.35f, 0.15f, 0f, 0f, 0f, 0.3f)
+                .takeIf { it.size == 6 } ?: floatArrayOf(0.2f, 0.08f, 0f, 0f, 0f, 0.3f)
         }
-        set(v) = sp.edit().putString("beauty", v.joinToString(",")).apply()
+        set(v) = sp.edit().putString("beauty2", v.joinToString(",")).apply()
 
     /** Chỉnh áo đã nhớ cho từng mẫu: scale, width, dy, dx */
     fun shirtAdjust(id: String): FloatArray? =

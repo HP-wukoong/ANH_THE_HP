@@ -81,6 +81,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -147,14 +150,14 @@ fun EditorScreen(vm: MainVm) {
     var confirmExit by remember { mutableStateOf(false) }
     BackHandler { if (vm.tool != null) vm.tool = null else confirmExit = true }
     Scaffold(
-        containerColor = Color(0xFFE9ECEF),
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.White),
+                colors = GlassBarColors,
                 navigationIcon = { IconButton(onClick = { confirmExit = true }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 title = {
                     Row(
-                        Modifier.clip(RoundedCornerShape(18.dp)).background(Color(0xFFF0F2F4))
+                        Modifier.glass(RoundedCornerShape(20.dp), elevation = 2.dp)
                             .clickable { vm.openSizes(Screen.Editor) }.padding(horizontal = 12.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -175,7 +178,7 @@ fun EditorScreen(vm: MainVm) {
         Column(Modifier.padding(pad).fillMaxSize()) {
             PreviewBox(vm, Modifier.weight(1f).fillMaxWidth())
             AnimatedVisibility(vm.tool != null) {
-                Surface(color = Color.White, shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)) {
+                Box(Modifier.padding(horizontal = 10.dp).glass(RoundedCornerShape(26.dp), alpha = 0.8f)) {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 260.dp).verticalScroll(rememberScrollState())
                             .padding(horizontal = 16.dp, vertical = 10.dp)
@@ -195,7 +198,8 @@ fun EditorScreen(vm: MainVm) {
                 }
             }
             Row(
-                Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding()
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(10.dp)
+                    .glass(RoundedCornerShape(30.dp), alpha = 0.75f, elevation = 12.dp)
                     .horizontalScroll(rememberScrollState()).padding(vertical = 6.dp, horizontal = 4.dp)
             ) {
                 Tool.entries.forEach { t ->
@@ -230,6 +234,8 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
     var box by remember { mutableStateOf(IntSize.Zero) }
     var cursor by remember { mutableStateOf<Offset?>(null) }
     val erasing = vm.tool == Tool.Eraser
+    val clothes = vm.tool == Tool.Clothes && vm.params.shirtId != null
+    androidx.compose.runtime.LaunchedEffect(vm.tool) { vm.refreshPreview() }
     Box(modifier.padding(20.dp), contentAlignment = Alignment.Center) {
         // Nút So sánh (giữ để xem ảnh gốc) và Bút tẩy, góc phải như app gốc
         Column(Modifier.align(Alignment.TopEnd).padding(top = 0.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -260,7 +266,7 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
                 .shadow(10.dp)
                 .background(Color.White)
                 .onSizeChanged { box = it }
-                .pointerInput(erasing) {
+                .pointerInput(erasing, clothes) {
                     if (erasing) {
                         detectDragGestures(
                             onDragStart = { o -> cursor = o; vm.brush(o.x / box.width, o.y / box.height, vm.eraseMode) },
@@ -270,6 +276,11 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
                             val o = change.position
                             cursor = o
                             vm.brush(o.x / box.width, o.y / box.height, vm.eraseMode)
+                        }
+                    } else if (clothes) {
+                        // Chạm vào áo kéo đi; 2 ngón: phóng to, thu nhỏ, xoay áo
+                        detectTransformGestures(panZoomLock = false) { _, pan, zoom, rotation ->
+                            if (box.width > 0) vm.shirtGesture(pan.x / box.width, pan.y / box.height, zoom, rotation)
                         }
                     } else {
                         detectTransformGestures { _, pan, zoom, rotation ->
@@ -283,6 +294,13 @@ private fun PreviewBox(vm: MainVm, modifier: Modifier) {
         ) {
             vm.preview?.let {
                 Image(it.asImageBitmap(), "Xem trước", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
+            }
+            if (vm.shirtLive) {
+                val paint = remember { android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG or android.graphics.Paint.ANTI_ALIAS_FLAG) }
+                Canvas(Modifier.fillMaxSize().clipToBounds()) {
+                    val o = vm.shirtOverlay(size.width.toInt(), size.height.toInt()) ?: return@Canvas
+                    drawIntoCanvas { it.nativeCanvas.drawBitmap(o.first, o.second, paint) }
+                }
             }
             if (vm.showGuides || vm.tool == Tool.Adjust) {
                 val s = vm.spec
@@ -463,7 +481,7 @@ private fun ClothesPanel(vm: MainVm) {
     var toDelete by remember { mutableStateOf<Shirt?>(null) }
     val picker = rememberGalleryPicker { askName = it }
     val labels = mapOf("Nam" to "Thời trang Nam", "Nữ" to "Thời trang Nữ", "Trẻ em" to "Trẻ em")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Shirts.groups.forEach { g -> FilterChip(selected = vm.shirtGroup == g, onClick = { vm.setGroup(g) }, label = { Text(labels[g] ?: g) }) }
     }
     val list = vm.shirts.filter { it.group == vm.shirtGroup }
@@ -483,10 +501,15 @@ private fun ClothesPanel(vm: MainVm) {
         }
     }
     if (p.shirtId != null) {
-        LabeledSlider("Kích cỡ áo", p.shirtScale, 0.6f..1.6f) { v -> vm.update { it.copy(shirtScale = v) } }
+        LabeledSlider("Kích cỡ áo", p.shirtScale, 0.3f..3f) { v -> vm.update { it.copy(shirtScale = v) } }
         LabeledSlider("Độ rộng vai", p.shirtWidth, 0.7f..1.5f) { v -> vm.update { it.copy(shirtWidth = v) } }
-        LabeledSlider("Lên / xuống", p.shirtDy, -0.4f..0.4f, ::signedPct) { v -> vm.update { it.copy(shirtDy = v) } }
-        LabeledSlider("Trái / phải", p.shirtDx, -0.2f..0.2f, ::signedPct) { v -> vm.update { it.copy(shirtDx = v) } }
+        LabeledSlider("Lên / xuống", p.shirtDy, -1.5f..1.5f, ::signedPct) { v -> vm.update { it.copy(shirtDy = v) } }
+        LabeledSlider("Trái / phải", p.shirtDx, -0.4f..0.4f, ::signedPct) { v -> vm.update { it.copy(shirtDx = v) } }
+        LabeledSlider("Xoay áo", p.shirtRot, -30f..30f, ::deg) { v -> vm.update { it.copy(shirtRot = v) } }
+        Text(
+            "Mẹo: chạm vào áo rồi kéo để di chuyển; dùng 2 ngón để phóng to, thu nhỏ, xoay.",
+            style = MaterialTheme.typography.bodySmall, color = Teal
+        )
         OutlinedButton(onClick = { vm.rememberShirtAdjust() }) { Text("Nhớ vị trí này cho mẫu áo") }
     }
     Text("Mẫu tự thêm: nhấn giữ để xoá. Nên dùng ảnh áo PNG nền trong.", style = MaterialTheme.typography.bodySmall, color = Color.Gray)

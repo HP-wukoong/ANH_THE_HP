@@ -6,6 +6,7 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -53,7 +54,8 @@ fun App(vm: MainVm) {
     LaunchedEffect(vm.toast) {
         vm.toast?.let { snack.showSnackbar(it); vm.toast = null }
     }
-    Box(Modifier.fillMaxSize().background(PageBg)) {
+    Box(Modifier.fillMaxSize()) {
+        AppBackground()
         when (vm.screen) {
             Screen.Home -> HomeScreen(vm)
             Screen.Works -> WorksScreen(vm)
@@ -96,27 +98,29 @@ fun rememberGalleryPicker(onPicked: (Uri) -> Unit): () -> Unit {
     return { launcher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 }
 
-/** Thanh điều hướng dưới với nút chụp tròn lớn ở giữa (kiểu CamScanner). */
+/** Thanh điều hướng nổi dạng viên kính, nút chụp tròn lớn ở giữa (giao diện 2026). */
 @Composable
 fun BottomNav(vm: MainVm) {
-    Box(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().background(Color.White).navigationBarsPadding()) {
-            HorizontalDivider(color = Color(0xFFE8EAED))
-            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
-                NavItem(Icons.Default.Home, "Trang chủ", vm.screen == Screen.Home, Modifier.weight(1f)) { vm.go(Screen.Home) }
-                NavItem(Icons.Default.Folder, "Công việc", vm.screen == Screen.Works, Modifier.weight(1f)) { vm.go(Screen.Works) }
-                Spacer(Modifier.weight(1f))
-                NavItem(Icons.Default.PhotoSizeSelectLarge, "Cỡ ảnh", false, Modifier.weight(1f)) { vm.openSizes(vm.screen) }
-                NavItem(Icons.Default.Settings, "Cài đặt", false, Modifier.weight(1f)) { vm.go(Screen.Settings) }
-            }
+    Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 14.dp).height(66.dp).glass(RoundedCornerShape(33.dp), alpha = 0.72f, elevation = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            NavItem(Icons.Default.Home, "Trang chủ", vm.screen == Screen.Home, Modifier.weight(1f)) { vm.go(Screen.Home) }
+            NavItem(Icons.Default.Folder, "Công việc", vm.screen == Screen.Works, Modifier.weight(1f)) { vm.go(Screen.Works) }
+            Spacer(Modifier.weight(1f))
+            NavItem(Icons.Default.PhotoSizeSelectLarge, "Cỡ ảnh", false, Modifier.weight(1f)) { vm.openSizes(vm.screen) }
+            NavItem(Icons.Default.Settings, "Cài đặt", false, Modifier.weight(1f)) { vm.go(Screen.Settings) }
         }
         Box(
-            Modifier.align(Alignment.TopCenter).offset(y = (-26).dp).size(72.dp)
+            Modifier.align(Alignment.TopCenter).size(68.dp)
                 .sakuga(FxKind.Impact, "CHỤP!")
-                .shadow(8.dp, CircleShape).background(Teal, CircleShape)
+                .shadow(14.dp, CircleShape, spotColor = Teal)
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF3DDC97), Teal, Color(0xFF138A73))), CircleShape)
+                .border(2.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                 .clickable { vm.go(Screen.Camera) },
             contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.PhotoCamera, "Chụp ảnh thẻ", Modifier.size(34.dp), tint = Color.White) }
+        ) { Icon(Icons.Default.PhotoCamera, "Chụp ảnh thẻ", Modifier.size(32.dp), tint = Color.White) }
     }
 }
 

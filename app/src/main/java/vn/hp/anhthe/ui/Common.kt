@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,7 +56,7 @@ private val Scheme = lightColorScheme(
     onPrimaryContainer = Color(0xFF00382D),
     secondary = Color(0xFF3D7BF7),
     secondaryContainer = Color(0xFFDCE7FF),
-    background = PageBg,
+    background = Color.Transparent,
     surface = Color.White,
     surfaceVariant = Color(0xFFF0F2F5),
     surfaceContainer = Color(0xFFF2F4F6),
@@ -174,3 +177,47 @@ fun RepeatButton(icon: ImageVector, desc: String, action: () -> Unit) {
         contentAlignment = Alignment.Center
     ) { Icon(icon, desc, tint = TealDark) }
 }
+
+// ================= Giao diện 2026: kính mờ (Liquid Glass) =================
+
+/** Nền gradient pha màu nhẹ với các "đốm sáng" – nền cho toàn app. */
+@Composable
+fun AppBackground() {
+    androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.fillMaxSize()) {
+        drawRect(
+            androidx.compose.ui.graphics.Brush.verticalGradient(
+                listOf(Color(0xFFEFF7F5), Color(0xFFF2F1FB), Color(0xFFF7F3EE))
+            )
+        )
+        fun blob(cx: Float, cy: Float, r: Float, c: Color) = drawCircle(
+            androidx.compose.ui.graphics.Brush.radialGradient(listOf(c, Color.Transparent), androidx.compose.ui.geometry.Offset(cx, cy), r),
+            r, androidx.compose.ui.geometry.Offset(cx, cy)
+        )
+        blob(size.width * 0.1f, size.height * 0.08f, size.width * 0.75f, Color(0x5539D3A8))
+        blob(size.width * 0.95f, size.height * 0.3f, size.width * 0.7f, Color(0x447C6CF2))
+        blob(size.width * 0.2f, size.height * 0.85f, size.width * 0.8f, Color(0x3348B5FF))
+    }
+}
+
+/** Mặt kính: nền trắng trong mờ + viền sáng chuyển sắc + bóng mềm. */
+fun Modifier.glass(
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(24.dp),
+    alpha: Float = 0.62f,
+    elevation: androidx.compose.ui.unit.Dp = 10.dp,
+): Modifier = this
+    .shadow(elevation, shape, ambientColor = Color(0x3319A589), spotColor = Color(0x2219A589))
+    .clip(shape)
+    .background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color.White.copy(alpha = alpha + 0.12f), Color.White.copy(alpha = alpha))
+        )
+    )
+    .border(
+        1.dp,
+        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.25f), Color(0x5519A589))),
+        shape
+    )
+
+val GlassBarColors @Composable get() = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(
+    containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent
+)

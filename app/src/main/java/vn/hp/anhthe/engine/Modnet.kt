@@ -40,6 +40,9 @@ object Modnet {
         }
     }
 
+    /** Nạp model trước (gọi nền khi mở app) để lần xử lý ảnh đầu không bị chờ. */
+    fun preload(ctx: Context) { session(ctx) }
+
     /** Trả về alpha 0..1 cỡ w*h của ảnh nguồn, hoặc null nếu không chạy được. */
     @Synchronized
     fun matte(ctx: Context, src: Bitmap): FloatArray? {

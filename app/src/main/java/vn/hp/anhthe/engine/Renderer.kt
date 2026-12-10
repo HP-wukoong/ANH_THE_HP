@@ -24,13 +24,14 @@ data class EditParams(
     val shirtWidth: Float = 1f,
     val shirtDy: Float = 0f,
     val shirtDx: Float = 0f,
+    val shirtRot: Float = 0f,
     val autoStraighten: Boolean = true,
     val zoom: Float = 1f,
     val rotate: Float = 0f,
     val dx: Float = 0f,
     val dy: Float = 0f,
-    val smooth: Float = 0.35f,
-    val whiten: Float = 0.15f,
+    val smooth: Float = 0.2f,
+    val whiten: Float = 0.08f,
     val brightness: Float = 0f,
     val contrast: Float = 0f,
     val saturation: Float = 0f,
@@ -121,6 +122,25 @@ object Renderer {
 
     fun outHeight(spec: PhotoSpec, w: Int) = (w * spec.heightMm / spec.widthMm).roundToInt()
 
+    /**
+     * Vị trí áo trong ảnh xuất cỡ w×h: khớp độ rộng cổ áo với cổ người, đặt cổ áo ngay dưới cằm,
+     * cộng thêm chỉnh tay (kích cỡ, độ rộng vai, dịch, xoay quanh cổ áo).
+     */
+    fun shirtMatrix(a: Analysis, p: EditParams, shirt: ShirtInfo, w: Int, h: Int): Matrix {
+        val g = geometry(a, p, w, h)
+        val k = 0.92f * g.faceW * p.shirtScale / shirt.neckW
+        val kx = k * 1.12f * p.shirtWidth
+        val ax = g.faceCx + p.shirtDx * w
+        val ay = g.chinY + (0.03f + p.shirtDy) * g.headH
+        return Matrix().apply {
+            postTranslate(-shirt.gapX, -shirt.neckRow)
+            postScale(kx, k)
+            postRotate(p.shirtRot)
+            postTranslate(ax, ay)
+        }
+    }
+
+    /** fast = bản xem nhanh khi đang kéo: bỏ làm mịn da và làm nét (nặng nhất). */
     fun render(
         src: Bitmap,
         cut: Bitmap?,
@@ -128,6 +148,7 @@ object Renderer {
         p: EditParams,
         w: Int,
         shirt: ShirtInfo?,
+        fast: Boolean = false,
     ): Bitmap {
         val h = outHeight(p.spec, w)
         val g = geometry(a, p, w, h)
@@ -137,7 +158,7 @@ object Renderer {
         val person = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         Canvas(person).drawBitmap(if (p.removeBg && cut != null) cut else src, g.matrix, paint)
         Beauty.tune(person, p)
-        Beauty.skin(person, g, p.smooth, p.whiten)
+        if (!fast) Beauty.skin(person, g, p.smooth, p.whiten)
 
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(out)
@@ -156,15 +177,9 @@ object Renderer {
         person.recycle()
 
         if (shirt != null) {
-            // Khớp độ rộng cổ áo với cổ người (~0.78 bề ngang mặt), đặt cổ áo ngay dưới cằm.
-            val k = 0.78f * g.faceW * p.shirtScale / shirt.neckW
-            val kx = k * p.shirtWidth
-            val ty = g.chinY + (0.08f + p.shirtDy) * g.headH - shirt.neckRow * k
-            val tx = g.faceCx + p.shirtDx * w - shirt.gapX * kx
-            val m = Matrix().apply { postScale(kx, k); postTranslate(tx, ty) }
-            c.drawBitmap(shirt.bmp, m, Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
+            c.drawBitmap(shirt.bmp, shirtMatrix(a, p, shirt, w, h), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
         }
-        if (p.sharpen > 0.01f) Beauty.sharpen(out, p.sharpen)
+        if (!fast && p.sharpen > 0.01f) Beauty.sharpen(out, p.sharpen)
 
         if (p.text.isNotBlank()) {
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {

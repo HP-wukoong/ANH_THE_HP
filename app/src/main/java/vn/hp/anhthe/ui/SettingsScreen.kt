@@ -4,6 +4,7 @@ package vn.hp.anhthe.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,6 +52,7 @@ fun SettingsScreen(vm: MainVm) {
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = GlassBarColors,
                 title = { Text("Cài đặt") },
                 navigationIcon = {
                     IconButton(onClick = {
@@ -64,7 +66,7 @@ fun SettingsScreen(vm: MainVm) {
             Modifier.padding(pad).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Card {
+            Box(Modifier.fillMaxWidth().glass()) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("Độ phân giải ảnh lưu")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -78,7 +80,7 @@ fun SettingsScreen(vm: MainVm) {
                     )
                 }
             }
-            Card {
+            Box(Modifier.fillMaxWidth().glass()) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("Phiên bản & cập nhật")
                     Text("Đang dùng ${BuildConfigInfo.version(vm)}", style = MaterialTheme.typography.bodyMedium)
@@ -88,7 +90,7 @@ fun SettingsScreen(vm: MainVm) {
                     Text("App tự kiểm tra mỗi lần mở; có bản mới sẽ hỏi tải và cài ngay trong app.", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Card {
+            Box(Modifier.fillMaxWidth().glass()) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("Giao diện")
                     var fx by remember { mutableStateOf(vm.prefs.fx) }
@@ -97,7 +99,7 @@ fun SettingsScreen(vm: MainVm) {
                     }
                 }
             }
-            Card {
+            Box(Modifier.fillMaxWidth().glass()) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("Báo lỗi lên GitHub")
                     var token by remember { mutableStateOf(vm.prefs.githubToken) }
@@ -123,7 +125,7 @@ fun SettingsScreen(vm: MainVm) {
                     )
                 }
             }
-            Card {
+            Box(Modifier.fillMaxWidth().glass()) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("Máy ảnh")
                     var auto by remember { mutableStateOf(vm.prefs.autoCapture) }
@@ -135,7 +137,7 @@ fun SettingsScreen(vm: MainVm) {
                     }
                 }
             }
-            Card {
+            Box(Modifier.fillMaxWidth().glass()) {
                 Column(Modifier.padding(16.dp)) {
                     SectionTitle("AI (tuỳ chọn) – Google Gemini")
                     Text(

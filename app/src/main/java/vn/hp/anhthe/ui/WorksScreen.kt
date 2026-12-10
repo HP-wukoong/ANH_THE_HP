@@ -82,9 +82,10 @@ fun WorksScreen(vm: MainVm) {
     val selecting = selected.isNotEmpty()
     BackHandler { if (selecting) selected = emptySet() else vm.go(Screen.Home) }
     Scaffold(
-        containerColor = PageBg,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = GlassBarColors,
                 title = { Text(if (selecting) "Đã chọn ${selected.size}" else "Công việc của tôi", fontWeight = FontWeight.Bold) },
                 actions = {
                     if (selecting) {
@@ -94,7 +95,6 @@ fun WorksScreen(vm: MainVm) {
                         IconButton(onClick = { confirm = true }) { Icon(Icons.Default.Delete, "Xoá") }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PageBg)
             )
         },
         bottomBar = { BottomNav(vm) }
@@ -117,7 +117,7 @@ fun WorksScreen(vm: MainVm) {
             items(vm.works, key = { it.id }) { w ->
                 val isSel = w.id in selected
                 Column(
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(if (isSel) Color(0xFFD5F2EB) else Color.White)
+                    Modifier.glass(RoundedCornerShape(16.dp), alpha = if (isSel) 0.9f else 0.6f, elevation = 3.dp)
                         .sakuga()
                         .combinedClickable(
                             onClick = {
@@ -185,7 +185,7 @@ private fun InfoRow(k: String, v: String) {
 
 @Composable
 private fun WorkInfo(w: Work) {
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp), elevation = 4.dp).padding(14.dp)) {
         InfoRow("Định dạng", w.spec.name)
         InfoRow("Kích thước", w.spec.label)
         InfoRow("Kích thước pixel", "${w.widthPx} × ${w.heightPx} px")
@@ -208,13 +208,13 @@ fun SavedScreen(vm: MainVm) {
         with(dens) { Fx.spawn(FxKind.Success, androidx.compose.ui.geometry.Offset(cfg.screenWidthDp.dp.toPx() / 2, 220.dp.toPx())) }
     }
     Scaffold(
-        containerColor = PageBg,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = GlassBarColors,
                 title = { Text("Lưu hoàn thành") },
                 navigationIcon = { IconButton(onClick = { back() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Chỉnh tiếp") } },
                 actions = { TextButton(onClick = { vm.go(Screen.Home) }) { Text("Trang chủ") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PageBg)
             )
         }
     ) { pad ->
@@ -228,7 +228,7 @@ fun SavedScreen(vm: MainVm) {
             }
             BigImage(w, Modifier.fillMaxWidth())
             if (vm.posMode != vn.hp.anhthe.PosMode.Trim) Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Color.White).padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().glass(RoundedCornerShape(20.dp), elevation = 4.dp).padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
                 QuickEdit(androidx.compose.material.icons.Icons.Default.FormatColorFill, "Đổi nền") { vm.tool = vn.hp.anhthe.Tool.Background; vm.go(Screen.Editor) }
@@ -258,13 +258,13 @@ fun WorkViewScreen(vm: MainVm) {
     var confirmDelete by remember { mutableStateOf(false) }
     BackHandler { vm.go(Screen.Works) }
     Scaffold(
-        containerColor = PageBg,
+        containerColor = Color.Transparent,
         topBar = {
             TopAppBar(
+                colors = GlassBarColors,
                 title = { Text(w.spec.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = { vm.go(Screen.Works) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") } },
                 actions = { IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Default.Delete, "Xoá") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PageBg)
             )
         }
     ) { pad ->

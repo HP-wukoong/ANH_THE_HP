@@ -61,9 +61,8 @@ object Beauty {
         if (rw < 8 || rh < 8) return
         val px = IntArray(rw * rh)
         b.getPixels(px, 0, rw, x0, y0, rw, rh)
-        val r = max(2, (g.faceW * 0.022f).toInt())
+        val r = max(1, (g.faceW * 0.014f).toInt())
         val blur = px.copyOf()
-        boxBlur(blur, rw, rh, r)
         boxBlur(blur, rw, rh, r)
         for (i in px.indices) {
             val c = px[i]
@@ -82,7 +81,8 @@ object Beauty {
             val bg = (bc shr 8) and 255
             val bb = bc and 255
             val diff = abs((cr + cg + cg + cb) - (br + bg + bg + bb)) / 4f
-            val keep = (1f - diff / 28f).coerceIn(0f, 1f)
+            // Giữ chi tiết: chỗ có cạnh (mắt, lông mày, môi, tóc) gần như không bị làm mịn
+            val keep = (1f - diff / 12f).coerceIn(0f, 1f)
             val t = smooth * skin * keep
             var nr = cr + (br - cr) * t
             var ng = cg + (bg - cg) * t

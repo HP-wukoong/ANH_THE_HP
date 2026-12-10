@@ -50,6 +50,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -82,7 +83,7 @@ fun HomeScreen(vm: MainVm) {
     val pickTrim = rememberGalleryPicker { vm.loadImage(it, null, vn.hp.anhthe.PosMode.Trim) }
     val pickForText = rememberGalleryPicker { vm.loadImage(it, Tool.Text) }
 
-    Scaffold(containerColor = PageBg, bottomBar = { BottomNav(vm) }) { pad ->
+    Scaffold(containerColor = Color.Transparent, bottomBar = { BottomNav(vm) }) { pad ->
         LazyColumn(Modifier.padding(pad).fillMaxSize()) {
             item {
                 Row(
@@ -90,8 +91,8 @@ fun HomeScreen(vm: MainVm) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFFEDEFF2)).clickable { vm.openSizes(Screen.Home) }
+                        Modifier.weight(1f).height(50.dp).glass(RoundedCornerShape(25.dp), elevation = 4.dp)
+                            .clickable { vm.openSizes(Screen.Home) }
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -104,8 +105,9 @@ fun HomeScreen(vm: MainVm) {
             // Nút lớn "ẢNH MỚI" + Hộp công cụ (giống app gốc)
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(16.dp, 8.dp).height(88.dp).sakuga(FxKind.Impact, "BẮT ĐẦU!")
-                        .clip(RoundedCornerShape(18.dp))
+                    Modifier.fillMaxWidth().padding(16.dp, 8.dp).height(96.dp).sakuga(FxKind.Impact, "BẮT ĐẦU!")
+                        .shadow(14.dp, RoundedCornerShape(26.dp), spotColor = Teal)
+                        .clip(RoundedCornerShape(26.dp))
                         .background(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Teal, Color(0xFF3DDC97))))
                         .clickable { vm.go(Screen.Camera) }.padding(horizontal = 20.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -118,10 +120,7 @@ fun HomeScreen(vm: MainVm) {
                 }
             }
             item {
-                Card(
-                    Modifier.fillMaxWidth().padding(16.dp, 4.dp),
-                    shape = CardShape, colors = CardDefaults.cardColors(containerColor = Color.White)
-                ) {
+                Box(Modifier.fillMaxWidth().padding(16.dp, 6.dp).glass()) {
                     Column(Modifier.padding(vertical = 8.dp)) {
                         Text("Hộp công cụ", fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 16.dp, top = 4.dp))
                         Row(Modifier.fillMaxWidth()) {
@@ -186,8 +185,8 @@ fun HomeScreen(vm: MainVm) {
 @Composable
 fun SpecCard(s: PhotoSpec, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(14.dp), color = Color.White,
-        modifier = Modifier.width(112.dp).clip(RoundedCornerShape(14.dp))
+        shape = RoundedCornerShape(18.dp), color = Color.White.copy(alpha = 0.7f),
+        modifier = Modifier.width(112.dp).clip(RoundedCornerShape(18.dp))
             .border(if (selected) 2.dp else 1.dp, if (selected) Teal else Color(0xFFE6E8EB), RoundedCornerShape(14.dp))
             .sakuga(FxKind.Impact)
             .clickable(onClick = onClick)
@@ -221,7 +220,7 @@ fun WorkThumb(w: Work, modifier: Modifier) {
 
 @Composable
 private fun WorkRow(w: Work, expanded: Boolean, onShare: () -> Unit, onPrint: () -> Unit, onOpen: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(Color.White).clickable(onClick = onOpen).padding(16.dp, 12.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).glass(RoundedCornerShape(20.dp), elevation = 4.dp).clickable(onClick = onOpen).padding(14.dp, 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             WorkThumb(w, Modifier.size(84.dp, 96.dp).clip(RoundedCornerShape(8.dp)))
             Spacer(Modifier.width(14.dp))
@@ -240,13 +239,12 @@ private fun WorkRow(w: Work, expanded: Boolean, onShare: () -> Unit, onPrint: ()
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFFF0F1F3)))
 }
 
 @Composable
 fun GreyButton(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Box(
-        modifier.height(46.dp).sakuga(FxKind.Impact).clip(RoundedCornerShape(10.dp)).background(Color(0xFFF1F3F5)).clickable(onClick = onClick),
+        modifier.height(46.dp).sakuga(FxKind.Impact).clip(RoundedCornerShape(23.dp)).background(Color(0xFFE6F4F0)).clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) { Text(text, fontWeight = FontWeight.SemiBold) }
 }

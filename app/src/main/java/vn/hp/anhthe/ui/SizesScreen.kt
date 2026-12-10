@@ -94,6 +94,7 @@ fun SizesScreen(vm: MainVm) {
     Scaffold(
         topBar = {
             TopAppBar(
+                colors = GlassBarColors,
                 title = { Text("Định dạng") },
                 navigationIcon = {
                     IconButton(onClick = { vm.go(vm.sizesFrom) }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Quay lại") }
@@ -125,7 +126,7 @@ fun SizesScreen(vm: MainVm) {
                 Spacer(Modifier.weight(1f))
                 Text("${all.size} cỡ", color = Color.Gray, style = MaterialTheme.typography.labelMedium)
             }
-            if (query.isBlank() && country == null) ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp, containerColor = PageBg) {
+            if (query.isBlank() && country == null) ScrollableTabRow(selectedTabIndex = tab, edgePadding = 8.dp, containerColor = Color.Transparent) {
                 tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
             }
             LazyColumn(Modifier.fillMaxSize()) {
@@ -174,7 +175,8 @@ private fun RatioIcon(s: PhotoSpec) {
 @Composable
 private fun SpecRow(vm: MainVm, s: PhotoSpec, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color.White).clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 3.dp).glass(RoundedCornerShape(16.dp), elevation = 2.dp)
+            .clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         RatioIcon(s)
@@ -186,7 +188,6 @@ private fun SpecRow(vm: MainVm, s: PhotoSpec, onClick: () -> Unit) {
         if (vm.spec.id == s.id) Icon(Icons.Default.Check, "Đang chọn", tint = Teal)
         if (s.group == Specs.CUSTOM) IconButton(onClick = { vm.deleteCustomSpec(s) }) { Icon(Icons.Default.Delete, "Xoá") }
     }
-    HorizontalDivider(Modifier.padding(start = 72.dp), color = Color(0xFFF0F1F3))
 }
 
 @Composable
